@@ -26,8 +26,9 @@
     "zapier:test": "npm run build && zapier-platform test",
     "validate": "npm run build && zapier-platform validate --fail-for-publishing",
     "build:zapier": "node scripts/verify-zapier-build.mjs",
+    "check:auth-template": "npm run build && node scripts/verify-auth-template.mjs",
     "icon:generate": "node --experimental-strip-types scripts/generate-icon.ts",
-    "verify": "npm run typecheck && npm run build && npm test && npm run validate && npm run build:zapier"
+    "verify": "npm run typecheck && npm run build && npm test && npm run validate && npm run build:zapier && npm run check:auth-template"
   },
   "dependencies": {
     "zapier-platform-core": "19.4.0"
