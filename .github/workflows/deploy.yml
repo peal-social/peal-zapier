@@ -72,7 +72,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
-          cache: npm
+          package-manager-cache: false
 
       - name: Validate release metadata, CHANGELOG, and git ancestry
         id: meta
@@ -249,26 +249,26 @@ jobs:
             exit 0
           fi
 
-          node -e '
-            const fs = require("node:fs");
-            const version = process.env.RELEASE_VERSION;
-            const lines = fs.readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/);
-            const heading = "## " + version;
-            const start = lines.findIndex((line) => line.trim() === heading);
-            let section = "";
-            if (start !== -1) {
-              const endOffset = lines.slice(start + 1).findIndex((line) => line.startsWith("## "));
-              const bodyLines = endOffset === -1
-                ? lines.slice(start + 1)
-                : lines.slice(start + 1, start + 1 + endOffset);
-              section = bodyLines.join("\n").trim();
-            }
-            const footer = "\n\n---\n\nPushed to Zapier Developer Platform as private version `" + version + "`. Verify in live Zaps before promoting.\n";
-            fs.writeFileSync(
-              process.argv[1],
-              (section.length > 0 ? section : "Release " + version + ".") + footer
-            );
-          ' "$RUNNER_TEMP/release-notes.md"
+          RELEASE_NOTES_PATH="$RUNNER_TEMP/release-notes.md" node <<'EOF'
+          const fs = require("node:fs");
+          const version = process.env.RELEASE_VERSION;
+          const lines = fs.readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/);
+          const heading = "## " + version;
+          const start = lines.findIndex((line) => line.trim() === heading);
+          let section = "";
+          if (start !== -1) {
+            const endOffset = lines.slice(start + 1).findIndex((line) => line.startsWith("## "));
+            const bodyLines = endOffset === -1
+              ? lines.slice(start + 1)
+              : lines.slice(start + 1, start + 1 + endOffset);
+            section = bodyLines.join("\n").trim();
+          }
+          const footer = "\n\n---\n\nPushed to Zapier Developer Platform as private version `" + version + "`. Verify in live Zaps before promoting.\n";
+          fs.writeFileSync(
+            process.env.RELEASE_NOTES_PATH,
+            (section.length > 0 ? section : "Release " + version + ".") + footer
+          );
+          EOF
 
           RELEASE_ARGS=(
             "$RELEASE_TAG"
