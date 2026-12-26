@@ -460,6 +460,18 @@ export interface UploadFileToPealInput {
   readonly profileId?: string;
 }
 
+function getFetchErrorType(err: unknown): string | undefined {
+  if (
+    typeof err === "object" &&
+    err !== null &&
+    "type" in err &&
+    typeof (err as { readonly type?: unknown }).type === "string"
+  ) {
+    return (err as { readonly type: string }).type;
+  }
+  return undefined;
+}
+
 /**
  * Downloads a file from an HTTPS URL (such as Zapier's dehydrated file URL),
  * validates size and magic bytes, initiates a direct single PUT upload,
@@ -499,7 +511,19 @@ export async function uploadFileToPeal(
         401
       );
     }
-    throw err;
+    const fetchType = getFetchErrorType(err);
+    if (fetchType === "request-timeout" || fetchType === "body-timeout") {
+      throw new z.errors.Error(
+        "Timed out downloading the media file (20s limit). Pass a public Source URL or upload a smaller file.",
+        "MEDIA_DOWNLOAD_TIMEOUT",
+        504
+      );
+    }
+    throw new z.errors.Error(
+      "Could not download media file from the provided URL. Verify the file link is reachable and try again.",
+      "MEDIA_DOWNLOAD_FAILED",
+      502
+    );
   }
 
   if (downloadRes.status >= 400) {
@@ -537,7 +561,31 @@ export async function uploadFileToPeal(
     }
   }
 
-  const buffer = await downloadRes.buffer();
+  let buffer: Buffer;
+  try {
+    buffer = await downloadRes.buffer();
+  } catch (err) {
+    const fetchType = getFetchErrorType(err);
+    if (fetchType === "max-size") {
+      throw new z.errors.Error(
+        "File exceeds the 80 MiB direct upload limit. Pass a public Source URL (up to 100 MiB) or upload in the dashboard (up to 1 GiB).",
+        "MEDIA_FILE_TOO_LARGE",
+        413
+      );
+    }
+    if (fetchType === "body-timeout" || fetchType === "request-timeout") {
+      throw new z.errors.Error(
+        "Timed out downloading the media file (20s limit). Pass a public Source URL or upload a smaller file.",
+        "MEDIA_DOWNLOAD_TIMEOUT",
+        504
+      );
+    }
+    throw new z.errors.Error(
+      "Could not read media file from the provided URL. Verify the file link is reachable and try again.",
+      "MEDIA_DOWNLOAD_FAILED",
+      502
+    );
+  }
   if (buffer.byteLength === 0) {
     throw new z.errors.Error(
       "Downloaded media file is empty (0 bytes).",
@@ -661,7 +709,19 @@ export async function uploadFileToPeal(
           401
         );
       }
-      throw err;
+      const fetchType = getFetchErrorType(err);
+      if (fetchType === "request-timeout" || fetchType === "body-timeout") {
+        throw new z.errors.Error(
+          "Timed out uploading media to storage. Please retry or pass a public Source URL.",
+          "MEDIA_STORAGE_PUT_TIMEOUT",
+          504
+        );
+      }
+      throw new z.errors.Error(
+        "Presigned storage upload failed due to a network error. Please retry.",
+        "MEDIA_STORAGE_PUT_FAILED",
+        502
+      );
     }
 
     if (putRes.status >= 400) {

@@ -114,7 +114,7 @@ const inputFields = defineInputFields([
     type: "integer",
     required: false,
     helpText:
-      "Required (greater than 0) for Update Budget and Resume Campaign changes. Integer currency minor units (for example `7500` equals $75.00 USD).",
+      "Required (greater than 0) for Update Budget, Resume Campaign, and Boost Organic Post changes. Integer currency minor units (for example `7500` equals $75.00 USD).",
   },
 ]);
 
@@ -188,11 +188,14 @@ const perform = (async (z, bundle): Promise<MappedAdProposal> => {
   );
 
   if (
-    (kind === "updateBudget" || kind === "resumeCampaign") &&
-    (proposedDailyBudgetMinorUnits === undefined || proposedDailyBudgetMinorUnits <= 0)
+    (kind === "updateBudget" ||
+      kind === "resumeCampaign" ||
+      kind === "boostOrganicPost") &&
+    (proposedDailyBudgetMinorUnits === undefined ||
+      proposedDailyBudgetMinorUnits <= 0)
   ) {
     onValidationError(
-      "Proposed Daily Budget (Minor Units) must be a positive integer for Update Budget and Resume Campaign proposals."
+      "Proposed Daily Budget (Minor Units) must be a positive integer for Update Budget, Resume Campaign, and Boost Organic Post proposals."
     );
   }
 

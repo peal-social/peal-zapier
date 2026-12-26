@@ -528,4 +528,74 @@ describe("media upload pipeline", () => {
     expect(cdnBody?.fileName).toBe("photo-12345.jpg");
     expect(cdnAsset.mimeType).toBe("image/jpeg");
   });
+
+  it("maps FetchError max-size, body-timeout, and stream errors from downloadRes.buffer() without leaking signed URLs", async () => {
+    const signedUrl =
+      "https://zapier-files.example.com/hydrate/secret?signature=super_secret_sig_999";
+
+    const makeMockZ = (bufferError: Error) => ({
+      errors: zapier.errors,
+      request: async () => ({
+        status: 200,
+        getHeader: () => undefined,
+        buffer: async () => {
+          throw bufferError;
+        },
+      }),
+    });
+
+    const maxSizeErr = Object.assign(
+      new Error(`content size at ${signedUrl} over limit: 83886081`),
+      { name: "FetchError", type: "max-size" }
+    );
+    await expect(
+      uploadFileToPeal(
+        makeMockZ(maxSizeErr) as unknown as Parameters<typeof uploadFileToPeal>[0],
+        { fileUrl: signedUrl }
+      )
+    ).rejects.toSatisfy((err: unknown) => {
+      const e = err as Error & { code?: string };
+      return (
+        e.name === "AppError" &&
+        e.message.includes("80 MiB") &&
+        !e.message.includes("super_secret_sig_999")
+      );
+    });
+
+    const timeoutErr = Object.assign(
+      new Error(`Response timeout while trying to fetch ${signedUrl} (over 20000ms)`),
+      { name: "FetchError", type: "body-timeout" }
+    );
+    await expect(
+      uploadFileToPeal(
+        makeMockZ(timeoutErr) as unknown as Parameters<typeof uploadFileToPeal>[0],
+        { fileUrl: signedUrl }
+      )
+    ).rejects.toSatisfy((err: unknown) => {
+      const e = err as Error;
+      return (
+        e.name === "AppError" &&
+        e.message.includes("Timed out downloading") &&
+        !e.message.includes("super_secret_sig_999")
+      );
+    });
+
+    const genericStreamErr = Object.assign(
+      new Error(`network error at ${signedUrl}`),
+      { name: "FetchError", type: "system" }
+    );
+    await expect(
+      uploadFileToPeal(
+        makeMockZ(genericStreamErr) as unknown as Parameters<typeof uploadFileToPeal>[0],
+        { fileUrl: signedUrl }
+      )
+    ).rejects.toSatisfy((err: unknown) => {
+      const e = err as Error;
+      return (
+        e.name === "AppError" &&
+        e.message.includes("Could not read media file") &&
+        !e.message.includes("super_secret_sig_999")
+      );
+    });
+  });
 });

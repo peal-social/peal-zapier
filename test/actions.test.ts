@@ -1314,20 +1314,37 @@ describe("core create actions", () => {
       });
     });
 
-    it("requires positive proposed_daily_budget_minor_units for updateBudget/resumeCampaign and computes delta when server returns null currentDailyBudgetMinorUnits", async () => {
-      await expect(
-        appTester(App.creates.propose_ad_change.operation.perform, {
-          authData: AUTH_DATA,
-          inputData: {
-            ad_account_id: "ad_eu_meta",
-            kind: "updateBudget",
-            target_ref: "camp_winter_01",
-            field: "daily_budget",
-            proposed_value: "7500",
-            rationale: "Scale budget",
-          },
-        })
-      ).rejects.toThrow("must be a positive integer");
+    it("requires positive proposed_daily_budget_minor_units for updateBudget, resumeCampaign, and boostOrganicPost and computes delta when server returns null currentDailyBudgetMinorUnits", async () => {
+      for (const kind of ["updateBudget", "resumeCampaign", "boostOrganicPost"] as const) {
+        await expect(
+          appTester(App.creates.propose_ad_change.operation.perform, {
+            authData: AUTH_DATA,
+            inputData: {
+              ad_account_id: "ad_eu_meta",
+              kind,
+              target_ref: "camp_winter_01",
+              field: "daily_budget",
+              proposed_value: "7500",
+              rationale: "Scale budget",
+            },
+          })
+        ).rejects.toThrow("must be a positive integer");
+
+        await expect(
+          appTester(App.creates.propose_ad_change.operation.perform, {
+            authData: AUTH_DATA,
+            inputData: {
+              ad_account_id: "ad_eu_meta",
+              kind,
+              target_ref: "camp_winter_01",
+              field: "daily_budget",
+              proposed_value: "0",
+              rationale: "Zero budget",
+              proposed_daily_budget_minor_units: "0",
+            },
+          })
+        ).rejects.toThrow("must be a positive integer");
+      }
 
       nock(API_BASE_URL)
         .get("/v1/WorkspaceAds/ws_northstar")
