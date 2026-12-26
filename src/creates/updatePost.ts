@@ -44,7 +44,7 @@ const inputFields = defineInputFields([
     type: "text",
     required: false,
     helpText:
-      "Updated post caption or body text. Optional when the post has attached or preserved media.",
+      "Leave blank to keep existing post text. Optional when the post has attached or preserved media.",
   },
   {
     key: "title",
@@ -188,7 +188,7 @@ const perform = (async (z, bundle): Promise<MappedPost> => {
         ? [...existingFirstPart.mediaIds]
         : [];
 
-  const resolvedText = text ?? "";
+  const resolvedText = text ?? existingFirstPart?.text ?? "";
   if (resolvedText.length === 0 && firstPartMediaIds.length === 0) {
     onValidationError(
       "Provide Post Text or attach/keep at least one media item."
