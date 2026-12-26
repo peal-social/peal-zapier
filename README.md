@@ -87,7 +87,7 @@ Peal requires a signed-in browser session to create or delete webhook endpoints,
 
 | Action                     | What it does                                                                                                                                                                                                                             |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Create Post**            | Creates a draft across 1 to 100 connected accounts, with optional caption text (blank allowed for media-only posts and Stories), internal title, up to 24 thread parts, media upload or existing media IDs, alt text, first comment, and collapsed platform options. Can save as draft, submit for review, or schedule right away. |
+| **Create Post**            | Creates a draft across 1 to 100 connected accounts, with optional caption text (blank allowed for media-only posts and Stories), internal title, up to 24 follow-up thread parts, media upload or existing media IDs, alt text, first comment, and collapsed platform options. Can save as draft, submit for review, or schedule right away. |
 | **Update Post**            | Updates an editable post (draft, in-review, approved, scheduled, or failed). Leaving **Post Text**, **Social Accounts**, **Internal Title**, **Follow-Up Thread Parts**, **Media IDs**, or **First Comment** blank keeps the post's existing values and per-platform overrides. |
 | **Schedule Post**          | Schedules an existing post at an ISO-8601 date and time with an IANA time zone (such as `America/New_York` or `UTC`) and optional revision check.                                                                                        |
 | **Submit Post for Review** | Moves a draft into review for team approval (required before scheduling YouTube posts).                                                                                                                                                  |
@@ -113,8 +113,8 @@ Every search requires at least one query or filter so blank inputs never return 
 | --------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------ |
 | **Find Post**               | Post title, preview text, or post ID (exact ID or title matches rank first, then newest posts)   | Publishing Status, Platform    |
 | **Find Profile**            | **External Key** (also accepts Peal `prf_...` IDs) or **Display Name** (scans up to 1,000 items) | None                           |
-| **Find Social Account**     | Handle (with or without `@`), display name, or account ID (active accounts rank ahead of paused) | Platform, Profile, Status      |
-| **Find Ad Change Proposal** | Target reference, campaign ID, field, rationale, values, ad account name, or proposal ID         | Ad Account, Status             |
+| **Find Social Account**     | Handle (with or without `@`), display name, or account ID (active accounts rank ahead of paused) | Platform, Customer Profile, Connection Status |
+| **Find Ad Change Proposal** | Target reference, campaign ID, field, rationale, values, ad account name, or proposal ID         | Ad Account, Proposal Status                   |
 
 Two searches are paired as **Find-or-Create** steps:
 
@@ -136,7 +136,7 @@ Authentication runs in `beforeRequest` middleware and passes Zapier's Auth Outsi
 
 1. Add **Peal → Create Post** with **Publish Action** set to **Save as Draft**, followed by **Peal → Create Review Batch** using the returned `post_id`.
 2. Send the `review_url` to your client by email or chat.
-3. In a second Zap, trigger on **Peal → Review Batch Status Changed** (filtered to `completed`) and schedule the approved posts with **Peal → Schedule Post**.
+3. In a second Zap, trigger on **Peal → Review Batch Status Changed** (filtered to `completed`), find the approved post with **Peal → Find Post** (filtered to `approved`), and schedule it with **Peal → Schedule Post**.
 
 ### Watch organic posts and propose a paid boost
 
@@ -186,7 +186,7 @@ Requires Node.js 22+. See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pu
 
 ```bash
 npm ci
-npm run verify              # typecheck, build, vitest, zapier-platform validate, build.zip check
+npm run verify              # typecheck, build, vitest, validate, build.zip, auth template
 npm run zapier:test         # zapier-platform test (AppTester + validation)
 npm run check:auth-template # verify Zapier MCP / Auth Outside Zaps template
 ```
