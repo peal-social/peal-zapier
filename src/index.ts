@@ -6,6 +6,10 @@ import {
   includeBearerToken,
   includeDefaultHeaders,
 } from "./lib/middleware.js";
+import findAdChangeSheet from "./searches/findAdChangeSheet.js";
+import findPost from "./searches/findPost.js";
+import findProfile from "./searches/findProfile.js";
+import findSocialAccount from "./searches/findSocialAccount.js";
 import listAdAccounts from "./triggers/hidden/listAdAccounts.js";
 import listPosts from "./triggers/hidden/listPosts.js";
 import listProfiles from "./triggers/hidden/listProfiles.js";
@@ -34,7 +38,12 @@ export default defineApp({
     [listReviewBatches.key]: listReviewBatches,
     [listAdAccounts.key]: listAdAccounts,
   },
-  searches: {},
+  searches: {
+    [findPost.key]: findPost,
+    [findProfile.key]: findProfile,
+    [findSocialAccount.key]: findSocialAccount,
+    [findAdChangeSheet.key]: findAdChangeSheet,
+  },
   creates: {},
   searchOrCreates: {},
 });
