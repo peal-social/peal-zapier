@@ -70,9 +70,6 @@ const perform = (async (z, bundle) => {
 
   const statusFilter = parseOptionalString(bundle.inputData.status) ?? "published";
   const platformFilter = parseOptionalString(bundle.inputData.platform);
-  const limit = bundle.meta?.isLoadingSample
-    ? MAX_SAMPLE_ITEMS
-    : MAX_STATUS_POLL_ITEMS;
 
   // Filter first, then reverse insertion order so ties and missing timestamps fall back cleanly.
   const matched = Object.entries(view.posts)
@@ -113,16 +110,20 @@ const perform = (async (z, bundle) => {
         })
       : matched;
 
-  return ordered
-    .slice(0, limit)
-    .map(([postId, post]) =>
-      mapPostSummary(
-        postId,
-        post,
-        ctx.workspaceSlug,
-        `${postId}:${post.status}:${String(post.revision ?? 0)}`
-      )
-    );
+  const selected = bundle.meta?.isLoadingSample
+    ? ordered.slice(0, MAX_SAMPLE_ITEMS)
+    : bundle.meta?.isPopulatingDedupe
+      ? ordered
+      : ordered.slice(0, MAX_STATUS_POLL_ITEMS);
+
+  return selected.map(([postId, post]) =>
+    mapPostSummary(
+      postId,
+      post,
+      ctx.workspaceSlug,
+      `${postId}:${post.status}:${String(post.revision ?? 0)}`
+    )
+  );
 }) satisfies PollingTriggerPerform<typeof inputFields>;
 
 export default defineTrigger({

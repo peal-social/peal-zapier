@@ -478,6 +478,168 @@ describe("core create actions", () => {
         })
       ).rejects.toThrow("Bluesky Replies must be one of: everyone, nobody");
     });
+
+    it("allows captionless media-only posts/Stories and rejects when both text and media are blank", async () => {
+      await expect(
+        appTester(App.creates.create_post.operation.perform, {
+          authData: AUTH_DATA,
+          inputData: {
+            social_account_ids: ["sa_ig"],
+            text: "   ",
+          },
+        })
+      ).rejects.toThrow("Provide Post Text or attach at least one media item");
+
+      let sentParts: unknown;
+      nock(API_BASE_URL)
+        .get("/v1/WorkspaceConnections/ws_northstar")
+        .reply(200, {
+          connections: {
+            sa_ig: {
+              displayName: "Northstar Instagram",
+              handle: "@northstar",
+              platform: "instagram",
+              status: "active",
+              xAnalyticsOptIn: false,
+            },
+          },
+        });
+
+      nock(API_BASE_URL)
+        .post("/v1/CreatePost", (body) => {
+          sentParts = (body as { input: { parts: unknown } }).input.parts;
+          return true;
+        })
+        .reply(200, {
+          reply: { postId: "post_story_01" },
+          stream: "post:ws_northstar:post_story_01",
+          version: 1,
+          sig: null,
+          commits: [{ stream: "post:ws_northstar:post_story_01", version: 1 }],
+        });
+
+      nock(API_BASE_URL)
+        .get("/v1/WorkspacePosts/ws_northstar")
+        .query({ stream: "post:ws_northstar:post_story_01", version: "1" })
+        .reply(200, {
+          posts: {
+            post_story_01: {
+              status: "draft",
+              previewText: "",
+              partCount: 1,
+              targetCount: 1,
+              targets: [
+                {
+                  targetId: "tgt_ig",
+                  socialAccountId: "sa_ig",
+                  platform: "instagram",
+                  options: { platform: "instagram", format: "story" },
+                },
+              ],
+              revision: 0,
+            },
+          },
+        });
+
+      const storyPost = await appTester(App.creates.create_post.operation.perform, {
+        authData: AUTH_DATA,
+        inputData: {
+          social_account_ids: ["sa_ig"],
+          media_ids: ["med_story_01"],
+          instagram_format: "story",
+        },
+      });
+
+      expect(sentParts).toStrictEqual([{ text: "", mediaIds: ["med_story_01"] }]);
+      expect(storyPost.id).toBe("post_story_01");
+    });
+
+    it("blocks scheduling a TikTok Direct Post without tiktok_privacy_level pre-flight, while allowing Draft Inbox", async () => {
+      nock(API_BASE_URL)
+        .get("/v1/WorkspaceConnections/ws_northstar")
+        .times(2)
+        .reply(200, {
+          connections: {
+            sa_tt: {
+              displayName: "Northstar TikTok",
+              handle: "@northstar_tt",
+              platform: "tiktok",
+              status: "active",
+              xAnalyticsOptIn: false,
+            },
+          },
+        });
+
+      await expect(
+        appTester(App.creates.create_post.operation.perform, {
+          authData: AUTH_DATA,
+          inputData: {
+            social_account_ids: ["sa_tt"],
+            text: "TikTok clip",
+            media_url: "https://assets.example.com/clip.mp4",
+            publish_action: "schedule",
+            scheduled_at: "2026-12-30T15:00:00Z",
+          },
+        })
+      ).rejects.toThrow("TikTok Privacy Level");
+
+      // Draft Inbox succeeds without privacy_level
+      nock(API_BASE_URL)
+        .post("/v1/CreatePost")
+        .reply(200, {
+          reply: { postId: "post_tt_inbox" },
+          stream: "post:ws_northstar:post_tt_inbox",
+          version: 1,
+          sig: null,
+          commits: [{ stream: "post:ws_northstar:post_tt_inbox", version: 1 }],
+        });
+      nock(API_BASE_URL)
+        .post("/v1/SchedulePost")
+        .reply(200, {
+          reply: null,
+          stream: "post:ws_northstar:post_tt_inbox",
+          version: 2,
+          sig: null,
+          commits: [{ stream: "post:ws_northstar:post_tt_inbox", version: 2 }],
+        });
+      nock(API_BASE_URL)
+        .get("/v1/WorkspacePosts/ws_northstar")
+        .query({ stream: "post:ws_northstar:post_tt_inbox", version: "2" })
+        .reply(200, {
+          posts: {
+            post_tt_inbox: {
+              status: "scheduled",
+              previewText: "TikTok inbox clip",
+              partCount: 1,
+              targetCount: 1,
+              targets: [
+                {
+                  targetId: "tgt_tt",
+                  socialAccountId: "sa_tt",
+                  platform: "tiktok",
+                  options: { platform: "tiktok", deliveryMode: "draftInbox" },
+                },
+              ],
+              scheduledAt: "2026-12-30T15:00:00.000Z",
+              timeZone: "UTC",
+              revision: 0,
+            },
+          },
+        });
+
+      const inboxRes = await appTester(App.creates.create_post.operation.perform, {
+        authData: AUTH_DATA,
+        inputData: {
+          social_account_ids: ["sa_tt"],
+          text: "TikTok inbox clip",
+          media_ids: ["med_tt_01"],
+          publish_action: "schedule",
+          scheduled_at: "2026-12-30T15:00:00Z",
+          tiktok_delivery_mode: "draftInbox",
+        },
+      });
+      expect(inboxRes.status).toBe("scheduled");
+    });
   });
 
   describe("update_post", () => {
@@ -700,6 +862,79 @@ describe("core create actions", () => {
           ],
         },
       ]);
+    });
+
+    it("allows updating captionless media-only posts when media is attached or preserved", async () => {
+      let sentParts: unknown;
+      nock(API_BASE_URL)
+        .get("/v1/WorkspacePosts/ws_northstar")
+        .reply(200, {
+          posts: {
+            post_story_edit: {
+              status: "draft",
+              previewText: "",
+              partCount: 1,
+              parts: [{ text: "", mediaIds: ["med_story_1"] }],
+              targetCount: 1,
+              targets: [
+                { targetId: "tgt_ig", socialAccountId: "sa_ig", platform: "instagram" },
+              ],
+              revision: 0,
+            },
+          },
+        });
+      nock(API_BASE_URL)
+        .get("/v1/WorkspaceConnections/ws_northstar")
+        .reply(200, {
+          connections: {
+            sa_ig: {
+              displayName: "Northstar Instagram",
+              handle: "@northstar",
+              platform: "instagram",
+              status: "active",
+              xAnalyticsOptIn: false,
+            },
+          },
+        });
+      nock(API_BASE_URL)
+        .post("/v1/UpdatePost", (body) => {
+          sentParts = (body as { input: { parts: unknown } }).input.parts;
+          return true;
+        })
+        .reply(200, {
+          reply: { revision: 1 },
+          stream: "post:ws_northstar:post_story_edit",
+          version: 2,
+          sig: null,
+          commits: [{ stream: "post:ws_northstar:post_story_edit", version: 2 }],
+        });
+      nock(API_BASE_URL)
+        .get("/v1/WorkspacePosts/ws_northstar")
+        .query({ stream: "post:ws_northstar:post_story_edit", version: "2" })
+        .reply(200, {
+          posts: {
+            post_story_edit: {
+              status: "draft",
+              previewText: "",
+              partCount: 1,
+              targetCount: 1,
+              targets: [
+                { targetId: "tgt_ig", socialAccountId: "sa_ig", platform: "instagram" },
+              ],
+              revision: 1,
+            },
+          },
+        });
+
+      const updated = await appTester(App.creates.update_post.operation.perform, {
+        authData: AUTH_DATA,
+        inputData: {
+          post_id: "post_story_edit",
+          media_ids: ["med_story_2"],
+        },
+      });
+      expect(sentParts).toStrictEqual([{ text: "", mediaIds: ["med_story_2"] }]);
+      expect(updated.revision).toBe(1);
     });
   });
 

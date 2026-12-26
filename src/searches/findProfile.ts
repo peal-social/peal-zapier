@@ -28,7 +28,8 @@ const inputFields = defineInputFields([
     label: "External Key",
     type: "string",
     required: false,
-    helpText: "Your system's unique external identifier for the customer profile.",
+    helpText:
+      "Your system's unique external identifier (or a Peal profile ID such as `prf_...`) for the customer profile.",
   },
   {
     key: "display_name",
@@ -94,7 +95,7 @@ const perform = (async (z, bundle): Promise<MappedProfile[]> => {
     let matches: PealProfile[] =
       listResponse.status === 404 ? [] : [...(listResponse.data?.data ?? [])];
 
-    if (matches.length === 0 && externalKey.startsWith("prof_")) {
+    if (matches.length === 0 && externalKey.startsWith("prf_")) {
       const byIdResponse = await pealRestRequest<SingleProfileEnvelope>(z, {
         method: "GET",
         path: `/v1/profiles/${encodeURIComponent(externalKey)}`,

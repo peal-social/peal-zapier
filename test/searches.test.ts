@@ -290,7 +290,7 @@ describe("find_profile search", () => {
     expect(res).toStrictEqual([]);
   });
 
-  it("finds profile by external_key, falls back to GET /v1/profiles/:id for prof_* IDs, and returns [] on 404", async () => {
+  it("finds profile by external_key, falls back to GET /v1/profiles/:id for prf_* IDs, and returns [] on 404", async () => {
     // 1. Direct externalId match
     nock(API_BASE_URL)
       .get("/v1/profiles")
@@ -298,7 +298,7 @@ describe("find_profile search", () => {
       .reply(200, {
         data: [
           makeProfile(1, {
-            id: "prof_acme_01",
+            id: "prf_acme_01",
             externalId: "cust_acme",
             displayName: "Acme Brand",
             metadata: {},
@@ -316,26 +316,26 @@ describe("find_profile search", () => {
     )) as Record<string, unknown>[];
 
     expect(byExternal).toHaveLength(1);
-    expect(byExternal[0]?.profile_id).toBe("prof_acme_01");
+    expect(byExternal[0]?.profile_id).toBe("prf_acme_01");
     assertSampleKeysSubsetOfLive(
       App.searches.find_profile.operation.sample as Record<string, unknown>,
       byExternal[0] as Record<string, unknown>
     );
 
-    // 2. Fallback to GET /v1/profiles/prof_direct_99 when externalId query is empty
+    // 2. Fallback to GET /v1/profiles/prf_direct_99 when externalId query is empty
     nock(API_BASE_URL)
       .get("/v1/profiles")
-      .query({ externalId: "prof_direct_99", limit: "100" })
+      .query({ externalId: "prf_direct_99", limit: "100" })
       .reply(200, {
         data: [],
         pagination: { hasMore: false, nextCursor: null },
       });
 
     nock(API_BASE_URL)
-      .get("/v1/profiles/prof_direct_99")
+      .get("/v1/profiles/prf_direct_99")
       .reply(200, {
         data: makeProfile(99, {
-          id: "prof_direct_99",
+          id: "prf_direct_99",
           externalId: "crm_99",
           displayName: "Direct Fallback Corp",
         }),
@@ -345,24 +345,24 @@ describe("find_profile search", () => {
       App.searches.find_profile.operation.perform,
       {
         authData: AUTH_DATA,
-        inputData: { external_key: "prof_direct_99" },
+        inputData: { external_key: "prf_direct_99" },
       }
     )) as Record<string, unknown>[];
 
     expect(byFallback).toHaveLength(1);
-    expect(byFallback[0]?.profile_id).toBe("prof_direct_99");
+    expect(byFallback[0]?.profile_id).toBe("prf_direct_99");
     expect(byFallback[0]?.external_id).toBe("crm_99");
 
     // 3. Fallback returns 404 -> []
     nock(API_BASE_URL)
       .get("/v1/profiles")
-      .query({ externalId: "prof_missing", limit: "100" })
+      .query({ externalId: "prf_missing", limit: "100" })
       .reply(404, {
         _tag: "ApiNotFoundError",
         error: { code: "NOT_FOUND", message: "Not found" },
       });
     nock(API_BASE_URL)
-      .get("/v1/profiles/prof_missing")
+      .get("/v1/profiles/prf_missing")
       .reply(404, {
         _tag: "ApiNotFoundError",
         error: { code: "NOT_FOUND", message: "Profile not found" },
@@ -372,7 +372,7 @@ describe("find_profile search", () => {
       App.searches.find_profile.operation.perform,
       {
         authData: AUTH_DATA,
-        inputData: { external_key: "prof_missing" },
+        inputData: { external_key: "prf_missing" },
       }
     );
     expect(missingFallback).toStrictEqual([]);

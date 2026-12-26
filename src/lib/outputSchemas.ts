@@ -89,8 +89,8 @@ export const PROFILE_OUTPUT_FIELDS: PlainOutputField[] = [
 ];
 
 export const PROFILE_SAMPLE: Record<string, unknown> = {
-  id: "prof_acme_01",
-  profile_id: "prof_acme_01",
+  id: "prf_acme_01",
+  profile_id: "prf_acme_01",
   external_id: "cust_acme",
   display_name: "Acme Brand",
   time_zone: "America/New_York",

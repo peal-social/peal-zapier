@@ -16,19 +16,12 @@ const MEDIA_PUT_TIMEOUT_MS = 25_000;
 const MAX_URL_LENGTH = 2048;
 const MAX_FILENAME_LENGTH = 256;
 
-const REJECTED_ISOBMFF_BRANDS = new Set([
-  "avif",
-  "avis",
-  "heic",
-  "heix",
-  "hevc",
-  "hevx",
-  "m4a ",
-  "m4b ",
-  "m4p ",
-  "mif1",
-  "msf1",
-]);
+// Matches Peal's MediaIngest.ts NON_VIDEO_BRAND major-brand rule (case-insensitive):
+// rejects AVIF, HEIC/HEIF still-image containers and M4A/M4B/M4P audio containers on
+// the ISOBMFF major brand without falsely rejecting MP4 videos that list M4A or hevc
+// inside compatible_brands.
+const NON_VIDEO_ISOBMFF_MAJOR_BRAND = /^(?:avi[fs]|he[imv]\w|m[is]f1|m4[abp] )$/iu;
+const AVIF_OR_HEIC_MAJOR_BRAND = /^(?:avi[fs]|he[imv]\w|m[is]f1)$/iu;
 
 const MIME_TO_EXTENSION: Readonly<Record<MediaType, string>> = {
   "image/jpeg": "jpg",
@@ -215,27 +208,16 @@ export function detectMediaTypeFromBytes(buf: Buffer): MediaType | undefined {
     return "image/webp";
   }
 
-  // ISO Base Media File Format: ....ftyp<brand>
+  // ISO Base Media File Format: ....ftyp<majorBrand> (matches Peal MediaIngest.ts)
   if (buf.length >= 12 && buf.subarray(4, 8).toString("ascii") === "ftyp") {
-    const majorBrandRaw = buf.subarray(8, 12).toString("ascii");
-    const majorBrand = majorBrandRaw.toLowerCase();
+    const majorBrand = buf.subarray(8, 12).toString("ascii");
 
-    if (REJECTED_ISOBMFF_BRANDS.has(majorBrand)) {
+    if (NON_VIDEO_ISOBMFF_MAJOR_BRAND.test(majorBrand)) {
       return undefined;
     }
 
     if (majorBrand === "qt  ") {
       return "video/quicktime";
-    }
-
-    // Also reject AVIF/HEIF hidden inside compatible brands when major brand is generic ISO
-    const boxSize = buf.readUInt32BE(0);
-    const scanEnd = Math.min(buf.length, boxSize >= 16 ? boxSize : buf.length, 64);
-    for (let offset = 16; offset + 4 <= scanEnd; offset += 4) {
-      const compatBrand = buf.subarray(offset, offset + 4).toString("ascii").toLowerCase();
-      if (REJECTED_ISOBMFF_BRANDS.has(compatBrand)) {
-        return undefined;
-      }
     }
 
     return "video/mp4";
@@ -268,8 +250,8 @@ function isLikelyHtmlOrPlainText(buf: Buffer): boolean {
 
 function isRejectedAvifOrHeic(buf: Buffer): boolean {
   if (buf.length >= 12 && buf.subarray(4, 8).toString("ascii") === "ftyp") {
-    const majorBrand = buf.subarray(8, 12).toString("ascii").toLowerCase();
-    if (REJECTED_ISOBMFF_BRANDS.has(majorBrand)) {
+    const majorBrand = buf.subarray(8, 12).toString("ascii");
+    if (AVIF_OR_HEIC_MAJOR_BRAND.test(majorBrand)) {
       return true;
     }
   }

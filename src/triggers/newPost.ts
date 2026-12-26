@@ -73,11 +73,10 @@ const perform = (async (z, bundle) => {
 
   const statusFilter = parseOptionalString(bundle.inputData.status);
   const platformFilter = parseOptionalString(bundle.inputData.platform);
-  const limit = bundle.meta?.isLoadingSample ? MAX_SAMPLE_ITEMS : MAX_POLL_ITEMS;
 
   // Filter first, then strictly reverse map insertion order so newly created drafts
   // (which have no scheduledAt/publishedAt) always surface ahead of older posts.
-  return Object.entries(view.posts)
+  const matched = Object.entries(view.posts)
     .filter(([, summary]) => {
       if (statusFilter && summary.status !== statusFilter) {
         return false;
@@ -90,9 +89,19 @@ const perform = (async (z, bundle) => {
       }
       return true;
     })
-    .reverse()
-    .slice(0, limit)
-    .map(([postId, summary]) => mapPostSummary(postId, summary, ctx.workspaceSlug));
+    .reverse();
+
+  // Seed the full dedupe table when turning a Zap on (zero extra HTTP cost) so
+  // older items cannot slide into the top-100 window and trigger spurious runs.
+  const selected = bundle.meta?.isLoadingSample
+    ? matched.slice(0, MAX_SAMPLE_ITEMS)
+    : bundle.meta?.isPopulatingDedupe
+      ? matched
+      : matched.slice(0, MAX_POLL_ITEMS);
+
+  return selected.map(([postId, summary]) =>
+    mapPostSummary(postId, summary, ctx.workspaceSlug)
+  );
 }) satisfies PollingTriggerPerform<typeof inputFields>;
 
 export default defineTrigger({
