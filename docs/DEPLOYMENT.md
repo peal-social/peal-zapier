@@ -10,14 +10,16 @@ This guide is for Peal maintainers deploying `peal-zapier` to the Zapier Develop
    npx zapier-platform login
    ```
 
-2. **Register the private integration and copy its OAuth redirect URI**:
+2. **Register the private integration and push `1.0.0` to get its OAuth redirect URI**:
 
    ```bash
-   npx zapier-platform register "Peal" --private
+   npx zapier-platform register "Peal" --audience private
+   npm run verify
+   npx zapier-platform push
    npx zapier-platform describe
    ```
 
-   Record the numeric **App ID** (from `.zapierapprc`) and the OAuth2 redirect URL (`https://zapier.com/dashboard/auth/oauth/return/App<ID>CLIAPI/`). Do not commit `.zapierapprc` to git.
+   Record the numeric **App ID** (from `.zapierapprc`) and the OAuth2 redirect URL (`https://zapier.com/dashboard/auth/oauth/return/App<ID>CLIAPI/`) printed by `describe` after the initial push. Do not commit `.zapierapprc` to git.
 
 3. **Register a multi-tenant Peal OAuth 2.1 PKCE client via RFC 7591 Dynamic Client Registration**.
    Workspace OAuth apps created in **Settings → OAuth** are locked to one workspace, so the public Zapier integration must use Dynamic Client Registration:
@@ -37,15 +39,14 @@ This guide is for Peal maintainers deploying `peal-zapier` to the Zapier Develop
 
    `token_endpoint_auth_method` must be `"client_secret_post"` to match `src/authentication.ts`. Peal enforces PKCE `S256` on every client and rotates refresh tokens with zero replay grace.
 
-4. **Set version-scoped Zapier environment variables and push `1.0.0`**:
+4. **Set version-scoped Zapier environment variables on `1.0.0`**:
 
    ```bash
-   npx zapier-platform env:set 1.0.0 CLIENT_ID=<client_id>
-   npx zapier-platform env:set 1.0.0 CLIENT_SECRET=<client_secret>
-   npm run verify
-   npx zapier-platform push
-   npx zapier-platform validate --fail-for-publishing
+   npx zapier-platform env:set 1.0.0 CLIENT_ID=<client_id> CLIENT_SECRET=<client_secret>
+   npx zapier-platform validate
    ```
+
+   Run `npx zapier-platform validate --fail-for-publishing` once all live Admin Zaps and Developer Platform branding items below are in place.
 
 ## 2. Automatic CI / CD setup
 
@@ -76,7 +77,7 @@ Configure these in **Settings → Secrets and variables → Actions** (or inside
    git push origin v1.0.1
    ```
 
-   `deploy.yml` verifies tag/package parity and `main` ancestry, runs the full `verify` gate, pushes the version to Zapier as **Private**, syncs OAuth env vars if configured, runs online `zapier-platform validate --fail-for-publishing`, and publishes the GitHub Release with `build/build.zip` and its SHA-256 checksum.
+   `deploy.yml` verifies tag/package parity and `main` ancestry, runs the full `verify` gate, pushes the version to Zapier as **Private**, syncs OAuth env vars if configured, runs online `zapier-platform validate` (printing any remaining publishing checklist items without blocking the initial private release), and publishes the GitHub Release with the exact pushed `build.zip` and its SHA-256 checksum.
 
 4. **Promote manually after testing**: `deploy.yml` never runs `zapier-platform promote` or `zapier-platform migrate` automatically. Test the pushed private version in live Zaps first, then promote through the Zapier Developer Platform UI (which also links changelog notes to resolved user issues). If Zapier maintenance engineers ever push a patch to your integration, run `npx zapier-platform pull` locally before pushing again.
 

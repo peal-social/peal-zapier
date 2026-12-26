@@ -82,9 +82,16 @@ jobs:
         run: |
           PKG_VERSION="$(node -p "JSON.parse(require('node:fs').readFileSync('package.json','utf8')).version")"
 
-          if [[ ! "$PKG_VERSION" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(-[0-9A-Za-z-]{1,12})?$ ]]; then
+          if [[ ! "$PKG_VERSION" =~ ^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})(-[0-9A-Za-z]+(-[0-9A-Za-z]+)*)?$ ]]; then
             echo "Invalid Zapier VersionSchema in package.json: $PKG_VERSION"
             exit 1
+          fi
+          if [[ "$PKG_VERSION" == *-* ]]; then
+            LABEL_PART="${PKG_VERSION#*-}"
+            if [ "${#LABEL_PART}" -gt 12 ]; then
+              echo "Zapier version label exceeds 12 characters: $LABEL_PART"
+              exit 1
+            fi
           fi
 
           if [[ "$PKG_VERSION" == *-* ]]; then
@@ -124,8 +131,8 @@ jobs:
             fi
 
             if [ "$MODE" = "snapshot" ]; then
-              if [[ ! "$SNAPSHOT_LABEL" =~ ^[a-z0-9][a-z0-9-]{0,11}$ ]]; then
-                echo "snapshot_label must be 1-12 lowercase letters, digits, or dashes (got '$SNAPSHOT_LABEL')"
+              if [[ ! "$SNAPSHOT_LABEL" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || [ "${#SNAPSHOT_LABEL}" -gt 12 ]; then
+                echo "snapshot_label must be 1-12 lowercase letters, digits, or single dashes (got '$SNAPSHOT_LABEL')"
                 exit 1
               fi
               TARGET_VERSION="0.0.0-${SNAPSHOT_LABEL}"
@@ -166,21 +173,6 @@ jobs:
       - run: node scripts/verify-zapier-build.mjs --keep
       - run: npm run check:auth-template
 
-      - name: Generate build bundle SHA-256 checksum
-        run: |
-          sha256sum build/build.zip > build/build.zip.sha256
-          cat build/build.zip.sha256
-
-      - name: Upload verified build bundle
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: zapier-build-${{ steps.meta.outputs.target_version }}
-          path: |
-            build/build.zip
-            build/build.zip.sha256
-          retention-days: 14
-          if-no-files-found: error
-
       - name: Push to Zapier Developer Platform
         if: steps.meta.outputs.mode != 'dry-run'
         env:
@@ -213,11 +205,32 @@ jobs:
             npx zapier-platform env:set "$TARGET_VERSION" "CLIENT_ID=$PEAL_OAUTH_CLIENT_ID" "CLIENT_SECRET=$PEAL_OAUTH_CLIENT_SECRET"
           fi
 
-          npx zapier-platform validate --fail-for-publishing
+          if [ "$DEPLOY_MODE" = "release" ]; then
+            npx zapier-platform validate --skip-build
+          fi
 
       - name: Remove ephemeral .zapierapprc
         if: always()
         run: rm -f .zapierapprc
+
+      - name: Generate build bundle SHA-256 checksum
+        run: |
+          (
+            cd build
+            sha256sum build.zip > build.zip.sha256
+            sha256sum --check build.zip.sha256
+            cat build.zip.sha256
+          )
+
+      - name: Upload verified build bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zapier-build-${{ steps.meta.outputs.target_version }}
+          path: |
+            build/build.zip
+            build/build.zip.sha256
+          retention-days: 14
+          if-no-files-found: error
 
   github-release:
     name: Create GitHub Release

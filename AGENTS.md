@@ -10,5 +10,5 @@ Official Apache-2.0 Zapier Platform CLI integration for Peal v2 (`https://api.pe
 - Production HTTPS endpoints only (`https://api.peal.social` and `https://app.peal.social`). Never send Peal bearer tokens to non-Peal URLs (such as presigned S3 upload URLs or external file URLs).
 - Keep `flags.cleanInputData = false` and explicitly parse/normalize all inputs (`""`, `null`, `undefined`, stringified numbers/booleans, arrays).
 - Static `sample` objects must contain ONLY universally present, non-null keys matching every live run (`T004`), with ISO-8601 UTC date-times (`D023`/`T003`) and strict `outputFields` type parity (`D024`/`T005`).
-- Run `npm run verify` (`typecheck`, `build`, `test`, `zapier-platform validate`) before committing or opening any PR.
+- Run `npm run verify` (`typecheck`, `build`, `test`, `validate`, `build:zapier`, `check:auth-template`) before committing or opening any PR.
 - Never run `zapier-platform promote`, `zapier-platform migrate`, public Zapier Directory submission, or `integration-testing@zapier.com` provisioning without explicit owner approval.

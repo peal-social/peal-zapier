@@ -10,6 +10,9 @@ updates:
       # Keep TypeScript on stable 5.x until Zapier core types target 6.x.
       - dependency-name: typescript
         versions: [">=6.0.0"]
+      # Keep @types/node aligned with Zapier's Node.js 22 Lambda runtime.
+      - dependency-name: "@types/node"
+        versions: [">=23.0.0"]
     groups:
       zapier:
         patterns: ["zapier-platform-*"]
