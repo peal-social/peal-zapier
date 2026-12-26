@@ -1,0 +1,40 @@
+{
+  "name": "@peal-social/zapier",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "license": "Apache-2.0",
+  "description": "Peal is a social media publishing, client review, analytics, and paid ads control plane for marketing teams and AI agents.",
+  "homepage": "https://peal.social",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal-zapier.git"
+  },
+  "bugs": {
+    "url": "https://github.com/peal-social/peal-zapier/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node -e \"import('node:fs').then((f) => f.rmSync('dist', { recursive: true, force: true }))\" && tsc",
+    "_zapier-build": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "zapier:test": "npm run build && zapier-platform test",
+    "validate": "npm run build && zapier-platform validate --fail-for-publishing",
+    "icon:generate": "node --experimental-strip-types scripts/generate-icon.ts",
+    "verify": "npm run typecheck && npm run build && npm test && npm run validate"
+  },
+  "dependencies": {
+    "zapier-platform-core": "19.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "nock": "15.0.7",
+    "typescript": "5.8.3",
+    "vitest": "5.1.2",
+    "zapier-platform-cli": "19.4.0"
+  }
+}
