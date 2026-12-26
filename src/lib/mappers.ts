@@ -40,6 +40,7 @@ export interface PealPostTargetSummary {
   readonly status?: "pending" | "published" | "failed" | "unconfirmed" | "cancelled";
   readonly options?: Record<string, unknown>;
   readonly firstComment?: string;
+  readonly overrideParts?: readonly PealPostPartSummary[];
 }
 
 export interface PealPostPartSummary {

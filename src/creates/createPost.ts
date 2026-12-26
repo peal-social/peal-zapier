@@ -18,6 +18,7 @@ import {
   parseIsoDateTime,
   parseOptionalString,
   parseStringList,
+  resolveScheduleTimeZone,
 } from "../lib/parsers.js";
 import {
   generateOpaqueId,
@@ -79,7 +80,6 @@ const THREADS_REPLY_CONTROL_CHOICES = {
 const BLUESKY_REPLIES_CHOICES = {
   everyone: "Everyone",
   nobody: "Nobody",
-  limited: "Limited",
 } as const;
 
 const PUBLISH_ACTION_CHOICES = {
@@ -446,10 +446,11 @@ const perform = (async (z, bundle): Promise<MappedPost> => {
       "Scheduled At",
       onValidationError
     );
-    timeZone =
-      parseOptionalString(input.time_zone) ??
-      parseOptionalString(bundle.meta?.timezone) ??
-      "UTC";
+    timeZone = resolveScheduleTimeZone(
+      input.time_zone,
+      bundle.meta?.timezone,
+      onValidationError
+    );
   }
 
   // Pre-flight safety BEFORE uploading media or calling CreatePost

@@ -151,6 +151,7 @@ export const PLAN_TIER_LABELS: Readonly<Record<string, string>> = {
 export const STRICT_SEPARATION_INVARIANT = "organic_and_paid_never_blended" as const;
 export const MAX_ZAPIER_ERROR_CHARS = 250;
 export const MAX_POLL_ITEMS = 100;
+export const MAX_STATUS_POLL_ITEMS = 500;
 export const MAX_SAMPLE_ITEMS = 3;
 export const MAX_IMAGE_BYTES = 50 * 1024 * 1024; // 50 MiB (Peal limit)
 export const MAX_LAMBDA_MEDIA_BYTES = 80 * 1024 * 1024; // 80 MiB (safe Lambda ceiling below 90 MiB multipart / 100 MiB OOM)

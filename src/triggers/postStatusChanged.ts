@@ -5,8 +5,8 @@ import {
 } from "zapier-platform-core";
 
 import {
-  MAX_POLL_ITEMS,
   MAX_SAMPLE_ITEMS,
+  MAX_STATUS_POLL_ITEMS,
   POST_STATUS_LABELS,
   SOCIAL_PLATFORM_LABELS,
 } from "../lib/constants.js";
@@ -70,7 +70,9 @@ const perform = (async (z, bundle) => {
 
   const statusFilter = parseOptionalString(bundle.inputData.status) ?? "published";
   const platformFilter = parseOptionalString(bundle.inputData.platform);
-  const limit = bundle.meta?.isLoadingSample ? MAX_SAMPLE_ITEMS : MAX_POLL_ITEMS;
+  const limit = bundle.meta?.isLoadingSample
+    ? MAX_SAMPLE_ITEMS
+    : MAX_STATUS_POLL_ITEMS;
 
   // Filter first, then reverse insertion order so ties and missing timestamps fall back cleanly.
   const matched = Object.entries(view.posts)
@@ -88,23 +90,50 @@ const perform = (async (z, bundle) => {
     })
     .reverse();
 
-  const ordered =
-    statusFilter === "published" || statusFilter === "partialFailure"
-      ? [...matched].sort(([, a], [, b]) => {
-          const tsA = parseTimestampMs(a.publishedAt);
-          const tsB = parseTimestampMs(b.publishedAt);
-          if (tsA !== null && tsB !== null && tsA !== tsB) {
-            return tsB - tsA;
-          }
-          if (tsA !== null && tsB === null) {
-            return -1;
-          }
-          if (tsA === null && tsB !== null) {
-            return 1;
-          }
-          return 0;
-        })
-      : matched;
+  const compareTimestampDesc = (
+    tsA: number | null,
+    tsB: number | null
+  ): number => {
+    if (tsA !== null && tsB !== null && tsA !== tsB) {
+      return tsB - tsA;
+    }
+    if (tsA !== null && tsB === null) {
+      return -1;
+    }
+    if (tsA === null && tsB !== null) {
+      return 1;
+    }
+    return 0;
+  };
+
+  const compareRevisionDesc = (
+    revA: number | undefined,
+    revB: number | undefined
+  ): number => (revB ?? 0) - (revA ?? 0);
+
+  const ordered = [...matched].sort(([, a], [, b]) => {
+    if (statusFilter === "published" || statusFilter === "partialFailure") {
+      const byPublishedAt = compareTimestampDesc(
+        parseTimestampMs(a.publishedAt),
+        parseTimestampMs(b.publishedAt)
+      );
+      if (byPublishedAt !== 0) {
+        return byPublishedAt;
+      }
+      return compareRevisionDesc(a.revision, b.revision);
+    }
+    if (statusFilter === "scheduled") {
+      const byScheduledAt = compareTimestampDesc(
+        parseTimestampMs(a.scheduledAt),
+        parseTimestampMs(b.scheduledAt)
+      );
+      if (byScheduledAt !== 0) {
+        return byScheduledAt;
+      }
+      return compareRevisionDesc(a.revision, b.revision);
+    }
+    return compareRevisionDesc(a.revision, b.revision);
+  });
 
   return ordered
     .slice(0, limit)

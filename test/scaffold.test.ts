@@ -8,13 +8,16 @@ import zapier from "zapier-platform-core";
 import App from "../src/index.js";
 import { BRAND_PRIMARY_COLOR, MARKETING_HOMEPAGE_URL } from "../src/lib/constants.js";
 import {
+  isValidIanaTimeZone,
   parseHttpsUrl,
   parseIsoDateTime,
   parseOptionalBoolean,
+  parseOptionalIanaTimeZone,
   parseOptionalInt,
   parseOptionalString,
   parseProfileMetadata,
   parseStringList,
+  resolveScheduleTimeZone,
   truncateErrorMessage,
 } from "../src/lib/parsers.js";
 
@@ -226,5 +229,41 @@ describe("input parsers under cleanInputData: false", () => {
     const truncated = truncateErrorMessage(longMsg);
     expect(truncated.length).toBe(250);
     expect(truncated.endsWith("...")).toBe(true);
+  });
+
+  it("validates canonical IANA time zones matching Peal TimeZone rules", () => {
+    expect(isValidIanaTimeZone("UTC")).toBe(true);
+    expect(isValidIanaTimeZone("GMT")).toBe(true);
+    expect(isValidIanaTimeZone("America/New_York")).toBe(true);
+    expect(isValidIanaTimeZone("Europe/Paris")).toBe(true);
+    expect(isValidIanaTimeZone("Etc/GMT+5")).toBe(true);
+    expect(isValidIanaTimeZone("US/Eastern")).toBe(true);
+
+    // Rejected by Peal's TimeZone schema or ambiguous abbreviations
+    expect(isValidIanaTimeZone("PST")).toBe(false);
+    expect(isValidIanaTimeZone("CST")).toBe(false);
+    expect(isValidIanaTimeZone("EST")).toBe(false);
+    expect(isValidIanaTimeZone("+01:00")).toBe(false);
+    expect(isValidIanaTimeZone("america/new_york")).toBe(false);
+    expect(isValidIanaTimeZone("America/NEW_YORK")).toBe(false);
+    expect(isValidIanaTimeZone("Utc")).toBe(false);
+    expect(isValidIanaTimeZone("Invalid/Zone")).toBe(false);
+
+    expect(parseOptionalIanaTimeZone("  ", "Time Zone", fail)).toBeUndefined();
+    expect(parseOptionalIanaTimeZone("Europe/Paris", "Time Zone", fail)).toBe(
+      "Europe/Paris"
+    );
+    expect(() => parseOptionalIanaTimeZone("PST", "Time Zone", fail)).toThrow(
+      "IANA time zone"
+    );
+
+    expect(resolveScheduleTimeZone(undefined, "America/Chicago", fail)).toBe(
+      "America/Chicago"
+    );
+    // Invalid bundle.meta.timezone safely falls back to UTC
+    expect(resolveScheduleTimeZone(undefined, "PST", fail)).toBe("UTC");
+    expect(() => resolveScheduleTimeZone("+01:00", "UTC", fail)).toThrow(
+      "IANA time zone"
+    );
   });
 });

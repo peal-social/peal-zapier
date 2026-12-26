@@ -322,6 +322,15 @@ export function parsePealErrorEnvelope(
     return domainErr;
   }
 
+  // 3b. Strict-consistency DomainSyncError: { commandName?, error: "DomainSyncError", reason: string }
+  const topReason = parseOptionalString(body.reason);
+  if (topErrorStr && topReason) {
+    return {
+      code: topErrorStr,
+      message: topReason,
+    };
+  }
+
   // 4. 413 payload limit or generic string error: { error: string }
   if (topErrorStr) {
     return {

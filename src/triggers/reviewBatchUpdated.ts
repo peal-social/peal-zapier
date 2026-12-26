@@ -1,16 +1,16 @@
 import {
   defineInputFields,
   defineTrigger,
-  type PlainOutputField,
   type PollingTriggerPerform,
 } from "zapier-platform-core";
 
-import { MAX_POLL_ITEMS, MAX_SAMPLE_ITEMS } from "../lib/constants.js";
+import { MAX_SAMPLE_ITEMS } from "../lib/constants.js";
 import {
   computeAnsweredRevisionsSignature,
   mapReviewBatch,
   type WorkspaceReviewsView,
 } from "../lib/mappers.js";
+import { REVIEW_BATCH_OUTPUT_FIELDS } from "../lib/outputSchemas.js";
 import { parseOptionalString } from "../lib/parsers.js";
 import { readDomainView } from "../lib/pealClient.js";
 import { resolveWorkspaceContext } from "../lib/workspace.js";
@@ -20,23 +20,6 @@ const REVIEW_BATCH_STATUS_CHOICES: Record<string, string> = {
   completed: "Completed",
   revoked: "Revoked",
 };
-
-const REVIEW_BATCH_OUTPUT_FIELDS: PlainOutputField[] = [
-  { key: "id", label: "ID", type: "string", required: true },
-  {
-    key: "review_batch_id",
-    label: "Review Batch ID",
-    type: "string",
-    required: true,
-  },
-  { key: "title", label: "Title", type: "string", required: true },
-  { key: "status", label: "Status", type: "string", required: true },
-  { key: "post_count", label: "Post Count", type: "integer", required: true },
-  { key: "decided_count", label: "Decided Count", type: "integer", required: true },
-  { key: "expires_at", label: "Expires At", type: "datetime", required: true },
-  { key: "app_url", label: "App URL", type: "string", required: true },
-  { key: "review_url", label: "Review URL", type: "string", required: false },
-];
 
 const inputFields = defineInputFields([
   {
@@ -62,22 +45,28 @@ const perform = (async (z, bundle) => {
   }
 
   const statusFilter = parseOptionalString(bundle.inputData.status);
-  const limit = bundle.meta?.isLoadingSample ? MAX_SAMPLE_ITEMS : MAX_POLL_ITEMS;
 
-  return Object.entries(view.batches)
+  // Peal caps WorkspaceReviews at 300 batches and updates entries in place (preserving
+  // original creation position). Return all matching batches on live polls so decisions
+  // recorded on older open batches are never truncated out; cap only in sample mode.
+  const matched = Object.entries(view.batches)
     .filter(([, batch]) => {
       if (statusFilter && batch.status !== statusFilter) {
         return false;
       }
       return true;
     })
-    .reverse()
-    .slice(0, limit)
-    .map(([reviewBatchId, batch]) =>
-      mapReviewBatch(reviewBatchId, batch, ctx.workspaceSlug, {
-        dedupeId: `${reviewBatchId}:${batch.status}:${String(batch.decidedCount)}:${computeAnsweredRevisionsSignature(batch.answeredRevisions)}`,
-      })
-    );
+    .reverse();
+
+  const selected = bundle.meta?.isLoadingSample
+    ? matched.slice(0, MAX_SAMPLE_ITEMS)
+    : matched;
+
+  return selected.map(([reviewBatchId, batch]) =>
+    mapReviewBatch(reviewBatchId, batch, ctx.workspaceSlug, {
+      dedupeId: `${reviewBatchId}:${batch.status}:${String(batch.decidedCount)}:${computeAnsweredRevisionsSignature(batch.answeredRevisions)}`,
+    })
+  );
 }) satisfies PollingTriggerPerform<typeof inputFields>;
 
 export default defineTrigger({
