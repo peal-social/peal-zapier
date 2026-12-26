@@ -1,0 +1,27 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    ignore:
+      # Keep TypeScript on stable 5.x until Zapier core types target 6.x.
+      - dependency-name: typescript
+        versions: [">=6.0.0"]
+    groups:
+      zapier:
+        patterns: ["zapier-platform-*"]
+      tooling:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

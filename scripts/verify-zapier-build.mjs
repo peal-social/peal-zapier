@@ -13,6 +13,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const BUILD_DIR = path.join(REPO_ROOT, "build");
 const BUILD_ZIP = path.join(BUILD_DIR, "build.zip");
 const ZAPIER_BIN = path.join(REPO_ROOT, "node_modules", ".bin", "zapier-platform");
+const KEEP_BUILD = process.argv.includes("--keep");
 
 try {
   rmSync(BUILD_DIR, { recursive: true, force: true });
@@ -61,5 +62,7 @@ try {
     `Verified build/build.zip (${String(listing.length)} total entries, ${String(distJsCount)} dist/*.js files)`
   );
 } finally {
-  rmSync(BUILD_DIR, { recursive: true, force: true });
+  if (!KEEP_BUILD) {
+    rmSync(BUILD_DIR, { recursive: true, force: true });
+  }
 }

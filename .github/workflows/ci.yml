@@ -1,27 +1,118 @@
 name: CI
 
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
+  workflow_dispatch:
+
+permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DO_NOT_TRACK: "1"
 
 jobs:
-  verify:
+  workflows:
+    name: Workflow Syntax & Security (actionlint + zizmor)
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      ACTIONLINT_VERSION: 1.7.12
+      ACTIONLINT_SHA256_X64: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+      ACTIONLINT_SHA256_ARM64: 325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6
+      ZIZMOR_VERSION: 1.32.0
+      ZIZMOR_SHA256_X64: bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b
+      ZIZMOR_SHA256_ARM64: cb152b207f815116d7fa1c1ee4614f61578803351395052908095e79adfd9fd0
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: ci-tools-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ci-tools
+          key: ci-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.ACTIONLINT_VERSION }}-${{ env.ZIZMOR_VERSION }}
+
+      - name: Install SHA-256-verified actionlint and zizmor
+        env:
+          RUNNER_ARCH: ${{ runner.arch }}
+        run: |
+          mkdir -p "$HOME/.cache/ci-tools"
+          if [ "$RUNNER_ARCH" = "ARM64" ]; then
+            actionlint="actionlint_${ACTIONLINT_VERSION}_linux_arm64.tar.gz"
+            actionlint_sha="$ACTIONLINT_SHA256_ARM64"
+            zizmor="zizmor-aarch64-unknown-linux-gnu.tar.gz"
+            zizmor_sha="$ZIZMOR_SHA256_ARM64"
+          else
+            actionlint="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+            actionlint_sha="$ACTIONLINT_SHA256_X64"
+            zizmor="zizmor-x86_64-unknown-linux-gnu.tar.gz"
+            zizmor_sha="$ZIZMOR_SHA256_X64"
+          fi
+          if [ ! -x "$HOME/.cache/ci-tools/actionlint" ]; then
+            curl --fail --silent --show-error --retry 4 --retry-all-errors --location --output "$RUNNER_TEMP/$actionlint" \
+              "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$actionlint"
+            echo "$actionlint_sha  $RUNNER_TEMP/$actionlint" | sha256sum --check --strict
+            tar --extract --gzip --file "$RUNNER_TEMP/$actionlint" --directory "$HOME/.cache/ci-tools" actionlint
+          fi
+          if [ ! -x "$HOME/.cache/ci-tools/zizmor" ]; then
+            curl --fail --silent --show-error --retry 4 --retry-all-errors --location --output "$RUNNER_TEMP/$zizmor" \
+              "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/$zizmor"
+            echo "$zizmor_sha  $RUNNER_TEMP/$zizmor" | sha256sum --check --strict
+            tar --extract --gzip --file "$RUNNER_TEMP/$zizmor" --directory "$HOME/.cache/ci-tools" zizmor
+          fi
+
+      - if: github.ref == 'refs/heads/main' && steps.ci-tools-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ci-tools
+          key: ci-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.ACTIONLINT_VERSION }}-${{ env.ZIZMOR_VERSION }}
+
+      - name: Run actionlint
+        run: |
+          "$HOME/.cache/ci-tools/actionlint"
+
+      - name: Run zizmor (--offline)
+        run: |
+          "$HOME/.cache/ci-tools/zizmor" --offline .github/workflows/ci.yml .github/workflows/deploy.yml .github/dependabot.yml
+
+  verify:
+    name: Typecheck, Test, Validate & Package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
+
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
       - run: npm run zapier:test
       - run: npm run validate
-      - run: npm run build:zapier
+      - run: node scripts/verify-zapier-build.mjs --keep
+      - run: npm run check:auth-template
+
+      - name: Upload verified build bundle on main
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zapier-build-${{ github.sha }}
+          path: build/build.zip
+          retention-days: 14
+          if-no-files-found: error
