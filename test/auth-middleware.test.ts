@@ -398,6 +398,21 @@ describe("middleware, error envelopes, and workspace helpers", () => {
       code: "HumanSessionRequired",
     });
 
+    // 3b. Strict-consistency DomainSyncError preserves actionable reason
+    expect(
+      parsePealErrorEnvelope(
+        {
+          commandName: "CreatePost",
+          error: "DomainSyncError",
+          reason: "Command committed, but workspace view projection timed out.",
+        },
+        422
+      )
+    ).toStrictEqual({
+      code: "DomainSyncError",
+      message: "Command committed, but workspace view projection timed out.",
+    });
+
     // 4. 413 payload limit
     expect(
       parsePealErrorEnvelope(

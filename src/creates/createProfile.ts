@@ -11,6 +11,7 @@ import {
 } from "../lib/mappers.js";
 import { PROFILE_OUTPUT_FIELDS, PROFILE_SAMPLE } from "../lib/outputSchemas.js";
 import {
+  parseOptionalIanaTimeZone,
   parseOptionalString,
   parseProfileMetadata,
 } from "../lib/parsers.js";
@@ -81,10 +82,11 @@ const perform = (async (z, bundle): Promise<MappedProfile> => {
     onValidationError("Display Name must be 160 characters or fewer.");
   }
 
-  const timeZone = parseOptionalString(input.time_zone);
-  if (timeZone && timeZone.length > 64) {
-    onValidationError("Time Zone must be 64 characters or fewer.");
-  }
+  const timeZone = parseOptionalIanaTimeZone(
+    input.time_zone,
+    "Time Zone",
+    onValidationError
+  );
 
   const metadata = parseProfileMetadata(input.metadata, onValidationError);
 

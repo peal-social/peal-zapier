@@ -402,6 +402,35 @@ describe("visible polling triggers", () => {
         "post_fail_1:failed:1",
       ]);
 
+      // Scheduled posts sort by scheduledAt descending and retain >100 items on live polls
+      const manyScheduled: Record<string, PealPostSummary> = {};
+      for (let i = 1; i <= 130; i += 1) {
+        manyScheduled[`post_${String(i).padStart(3, "0")}`] = {
+          status: "scheduled",
+          previewText: `Scheduled ${String(i)}`,
+          partCount: 1,
+          targetCount: 1,
+          scheduledAt:
+            i === 1
+              ? "2026-12-31T23:00:00Z"
+              : `2026-12-20T${String(i % 24).padStart(2, "0")}:00:00Z`,
+          revision: i === 1 ? 5 : 1,
+        };
+      }
+      nock(API_BASE_URL)
+        .get("/v1/WorkspacePosts/ws_northstar")
+        .reply(200, { posts: manyScheduled });
+
+      const scheduledAll = await appTester(
+        App.triggers.post_status_changed.operation.perform,
+        {
+          authData: AUTH_DATA,
+          inputData: { status: "scheduled" },
+        }
+      );
+      expect(scheduledAll).toHaveLength(130);
+      expect(scheduledAll[0].id).toBe("post_001:scheduled:5");
+
       nock(API_BASE_URL).get("/v1/WorkspacePosts/ws_northstar").reply(200, null);
       const empty = await appTester(
         App.triggers.post_status_changed.operation.perform,
@@ -517,6 +546,32 @@ describe("visible polling triggers", () => {
       expect(beforeReReview[0].id).toBe("rb_1:open:1:post_a@1,post_b@1");
       expect(afterReReview[0].id).toBe("rb_1:open:1:post_a@1,post_b@2");
       expect(afterReReview[0].id).not.toBe(beforeReReview[0].id);
+
+      // Workspaces with >100 review batches must still surface updates on older (index 0) batches
+      const manyBatches: Record<string, Record<string, unknown>> = {};
+      for (let i = 1; i <= 150; i += 1) {
+        manyBatches[`rb_${String(i).padStart(3, "0")}`] = {
+          title: `Batch ${String(i)}`,
+          expiresAt: "2026-12-30T10:00:00Z",
+          postCount: 2,
+          decidedCount: i === 1 ? 2 : 0,
+          status: i === 1 ? "completed" : "open",
+        };
+      }
+      nock(API_BASE_URL)
+        .get("/v1/WorkspaceReviews/ws_northstar")
+        .reply(200, { batches: manyBatches });
+
+      const liveBatches = await appTester(
+        App.triggers.review_batch_updated.operation.perform,
+        { authData: AUTH_DATA, inputData: {} }
+      );
+      expect(liveBatches).toHaveLength(150);
+      expect(
+        liveBatches.some(
+          (b: { id: string }) => b.id === "rb_001:completed:2:none"
+        )
+      ).toBe(true);
 
       // Null workspace view -> []
       nock(API_BASE_URL).get("/v1/WorkspaceReviews/ws_northstar").reply(200, null);
@@ -772,6 +827,43 @@ describe("visible polling triggers", () => {
       const adAccountField = fields.find((f) => f.key === "ad_account_id");
       expect(adAccountField?.required).toBe(false);
       expect(adAccountField?.dynamic).toBe("list_ad_accounts.id.label");
+
+      // Workspaces with >100 proposals must still surface updates on older (index 0) proposals
+      const manyProposals: Record<string, Record<string, unknown>> = {};
+      for (let i = 1; i <= 150; i += 1) {
+        manyProposals[`prop_${String(i).padStart(3, "0")}`] = {
+          adAccountId: "ad_eu",
+          network: "meta",
+          kind: "updateBudget",
+          field: "dailyBudgetCents",
+          currentValue: "5000",
+          proposedValue: "6000",
+          rationale: `Proposal ${String(i)}`,
+          status: i === 1 ? "approved" : "pendingApproval",
+        };
+      }
+      nock(API_BASE_URL)
+        .get("/v1/WorkspaceAds/ws_northstar")
+        .reply(200, {
+          accounts: {
+            ad_eu: {
+              displayName: "EU Meta",
+              network: "meta",
+              currency: "EUR",
+              status: "writesApproved",
+            },
+          },
+          proposals: manyProposals,
+        });
+
+      const liveProposals = await appTester(
+        App.triggers.ad_proposal_status_changed.operation.perform,
+        { authData: AUTH_DATA, inputData: {} }
+      );
+      expect(liveProposals).toHaveLength(150);
+      expect(
+        liveProposals.some((p: { id: string }) => p.id === "prop_001:approved")
+      ).toBe(true);
 
       // Null workspace view -> []
       nock(API_BASE_URL).get("/v1/WorkspaceAds/ws_northstar").reply(200, null);

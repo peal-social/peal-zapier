@@ -425,6 +425,59 @@ describe("core create actions", () => {
       expect(res.status).toBe("inReview");
       expect(res.platforms).toStrictEqual(["youtube"]);
     });
+
+    it("omits unsupported Bluesky 'limited' reply mode and validates IANA time_zone pre-flight before any API calls", async () => {
+      const blueskyField = App.creates.create_post.operation.inputFields.find(
+        (f): f is { key: string; choices?: Record<string, string> } =>
+          typeof f === "object" && "key" in f && f.key === "bluesky_replies"
+      );
+      expect(blueskyField?.choices).toStrictEqual({
+        everyone: "Everyone",
+        nobody: "Nobody",
+      });
+
+      // Invalid explicit IANA time_zone rejects pre-flight BEFORE WorkspaceConnections, media upload, or CreatePost
+      await expect(
+        appTester(App.creates.create_post.operation.perform, {
+          authData: AUTH_DATA,
+          inputData: {
+            social_account_ids: ["sa_li"],
+            text: "Bad timezone",
+            media_url: "https://assets.example.com/hero.jpg",
+            publish_action: "schedule",
+            scheduled_at: "2026-12-30T15:00:00Z",
+            time_zone: "PST",
+          },
+        })
+      ).rejects.toThrow("IANA time zone");
+
+      // Rejecting Bluesky "limited" happens before media upload or CreatePost
+      nock(API_BASE_URL)
+        .get("/v1/WorkspaceConnections/ws_northstar")
+        .reply(200, {
+          connections: {
+            sa_bsky: {
+              displayName: "Northstar Bluesky",
+              handle: "@northstar.bsky.social",
+              platform: "bluesky",
+              status: "active",
+              xAnalyticsOptIn: false,
+            },
+          },
+        });
+
+      await expect(
+        appTester(App.creates.create_post.operation.perform, {
+          authData: AUTH_DATA,
+          inputData: {
+            social_account_ids: ["sa_bsky"],
+            text: "Bluesky post",
+            media_url: "https://assets.example.com/hero.jpg",
+            bluesky_replies: "limited",
+          },
+        })
+      ).rejects.toThrow("Bluesky Replies must be one of: everyone, nobody");
+    });
   });
 
   describe("update_post", () => {
@@ -540,6 +593,114 @@ describe("core create actions", () => {
         revision: 2,
       });
     });
+
+    it("preserves target overrideParts and existing follow-up thread parts when follow_up_texts is omitted", async () => {
+      let updateInput: Record<string, unknown> | undefined;
+
+      nock(API_BASE_URL)
+        .get("/v1/WorkspacePosts/ws_northstar")
+        .reply(200, {
+          posts: {
+            post_thread_01: {
+              status: "draft",
+              title: "Launch Thread",
+              previewText: "Part 1 old",
+              partCount: 2,
+              parts: [
+                { text: "Part 1 old", mediaIds: ["med_1"] },
+                {
+                  text: "Part 2 keep me",
+                  mediaIds: ["med_2"],
+                  altTextByMediaId: { med_2: "Chart screenshot" },
+                },
+              ],
+              targetCount: 1,
+              targets: [
+                {
+                  targetId: "tgt_x_01",
+                  socialAccountId: "sa_x",
+                  platform: "x",
+                  overrideParts: [
+                    { text: "Custom X override copy", mediaIds: ["med_x"] },
+                  ],
+                },
+              ],
+              revision: 1,
+            },
+          },
+        });
+
+      nock(API_BASE_URL)
+        .get("/v1/WorkspaceConnections/ws_northstar")
+        .reply(200, {
+          connections: {
+            sa_x: {
+              displayName: "Northstar X",
+              handle: "@northstar_x",
+              platform: "x",
+              status: "active",
+              xAnalyticsOptIn: true,
+            },
+          },
+        });
+
+      nock(API_BASE_URL)
+        .post("/v1/UpdatePost", (body) => {
+          updateInput = (body as { input: Record<string, unknown> }).input;
+          return true;
+        })
+        .reply(200, {
+          reply: { revision: 2 },
+          stream: "post:ws_northstar:post_thread_01",
+          version: 4,
+          sig: null,
+          commits: [{ stream: "post:ws_northstar:post_thread_01", version: 4 }],
+        });
+
+      nock(API_BASE_URL)
+        .get("/v1/WorkspacePosts/ws_northstar")
+        .query({ stream: "post:ws_northstar:post_thread_01", version: "4" })
+        .reply(200, {
+          posts: {
+            post_thread_01: {
+              status: "draft",
+              title: "Launch Thread",
+              previewText: "Part 1 updated",
+              partCount: 2,
+              targetCount: 1,
+              targets: [{ targetId: "tgt_x_01", socialAccountId: "sa_x", platform: "x" }],
+              revision: 2,
+            },
+          },
+        });
+
+      await appTester(App.creates.update_post.operation.perform, {
+        authData: AUTH_DATA,
+        inputData: {
+          post_id: "post_thread_01",
+          text: "Part 1 updated",
+        },
+      });
+
+      expect(updateInput?.parts).toStrictEqual([
+        { text: "Part 1 updated", mediaIds: ["med_1"] },
+        {
+          text: "Part 2 keep me",
+          mediaIds: ["med_2"],
+          altTextByMediaId: { med_2: "Chart screenshot" },
+        },
+      ]);
+      expect(updateInput?.targets).toStrictEqual([
+        {
+          targetId: "tgt_x_01",
+          socialAccountId: "sa_x",
+          platform: "x",
+          overrideParts: [
+            { text: "Custom X override copy", mediaIds: ["med_x"] },
+          ],
+        },
+      ]);
+    });
   });
 
   describe("schedule_post, submit_post_for_review, cancel_post", () => {
@@ -594,6 +755,17 @@ describe("core create actions", () => {
         status: "scheduled",
         scheduled_at: "2026-12-30T15:00:00.000Z",
       });
+
+      await expect(
+        appTester(App.creates.schedule_post.operation.perform, {
+          authData: AUTH_DATA,
+          inputData: {
+            post_id: "post_1",
+            scheduled_at: "2026-12-30T15:00:00Z",
+            time_zone: "america/new_york",
+          },
+        })
+      ).rejects.toThrow("IANA time zone");
     });
 
     it("submit_post_for_review sends SubmitPostForReview and returns MappedPost", async () => {
@@ -951,6 +1123,18 @@ describe("core create actions", () => {
           },
         })
       ).rejects.toThrow("512 characters");
+
+      // Invalid IANA time_zone
+      await expect(
+        appTester(App.creates.create_profile.operation.perform, {
+          authData: AUTH_DATA,
+          inputData: {
+            external_key: "cust_bad_tz",
+            display_name: "Bad TZ",
+            time_zone: "+01:00",
+          },
+        })
+      ).rejects.toThrow("IANA time zone");
     });
   });
 

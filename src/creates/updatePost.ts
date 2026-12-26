@@ -57,7 +57,8 @@ const inputFields = defineInputFields([
     type: "text",
     list: true,
     required: false,
-    helpText: "Optional additional thread parts (up to 24 follow-up parts).",
+    helpText:
+      "Leave blank to keep existing follow-up thread parts, or provide replacement follow-up parts (up to 24).",
   },
   {
     key: "media_ids",
@@ -173,6 +174,9 @@ const perform = (async (z, bundle): Promise<MappedPost> => {
       platform,
       ...(existingTarget?.options ? { options: existingTarget.options } : {}),
       ...(resolvedFirstComment ? { firstComment: resolvedFirstComment } : {}),
+      ...(existingTarget?.overrideParts
+        ? { overrideParts: existingTarget.overrideParts }
+        : {}),
     };
   });
 
@@ -190,16 +194,31 @@ const perform = (async (z, bundle): Promise<MappedPost> => {
       ? existingFirstPart.altTextByMediaId
       : undefined;
 
+  const preservedFollowUpParts = (existingPost.parts?.slice(1) ?? []).map(
+    (part) => ({
+      text: part.text,
+      mediaIds: [...part.mediaIds],
+      ...(part.altTextByMediaId
+        ? { altTextByMediaId: part.altTextByMediaId }
+        : {}),
+    })
+  );
+
+  const followUpParts =
+    followUpTexts.length > 0
+      ? followUpTexts.map((partText) => ({
+          text: partText,
+          mediaIds: [] as string[],
+        }))
+      : preservedFollowUpParts;
+
   const parts = [
     {
       text,
       mediaIds: firstPartMediaIds,
       ...(firstPartAltText ? { altTextByMediaId: firstPartAltText } : {}),
     },
-    ...followUpTexts.map((partText) => ({
-      text: partText,
-      mediaIds: [] as string[],
-    })),
+    ...followUpParts,
   ];
 
   const receipt = await sendDomainCommand<
@@ -255,7 +274,7 @@ export default defineCreate({
   display: {
     label: "Update Post",
     description:
-      "Updates an existing editable post draft and resets it to draft status.",
+      "Updates an existing editable post (draft, in-review, approved, or scheduled) and resets it to draft status.",
   },
   operation: {
     inputFields,

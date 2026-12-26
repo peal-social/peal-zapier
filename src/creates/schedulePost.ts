@@ -14,6 +14,7 @@ import {
   parseIsoDateTime,
   parseOptionalInt,
   parseOptionalString,
+  resolveScheduleTimeZone,
 } from "../lib/parsers.js";
 import { readDomainView, sendDomainCommand } from "../lib/pealClient.js";
 import { resolveWorkspaceContext } from "../lib/workspace.js";
@@ -68,10 +69,11 @@ const perform = (async (z, bundle): Promise<MappedPost> => {
     "Scheduled At",
     onValidationError
   );
-  const timeZone =
-    parseOptionalString(input.time_zone) ??
-    parseOptionalString(bundle.meta?.timezone) ??
-    "UTC";
+  const timeZone = resolveScheduleTimeZone(
+    input.time_zone,
+    bundle.meta?.timezone,
+    onValidationError
+  );
   const revision = parseOptionalInt(input.revision, "Revision", {
     min: 0,
     onError: onValidationError,

@@ -1,5 +1,82 @@
 import { MAX_ZAPIER_ERROR_CHARS } from "./constants.js";
 
+// Matches Peal's canonical IANA zone pattern (`packages/shared/src/TimeZone.ts`)
+// requiring ASCII segments starting with a capital letter (rejecting offsets like "+01:00"
+// and lowercase inputs like "america/new_york"). Single-segment names are restricted to
+// canonical "UTC" and "GMT" so ambiguous abbreviations like "PST" or "CST" (rejected by
+// Peal's runtime) fail fast during pre-flight.
+const IANA_AREA_LOCATION_PATTERN = /^[A-Z][\w+-]*(?:\/[A-Z][\w+-]*)+$/u;
+
+/**
+ * Validates whether a string is a canonical IANA time zone accepted by Peal v2
+ * (e.g. `UTC`, `GMT`, `America/New_York`, `Europe/Paris`, `Etc/GMT+5`).
+ */
+export function isValidIanaTimeZone(value: string): boolean {
+  if (value.length === 0 || value.length > 64) {
+    return false;
+  }
+  if (value === "UTC" || value === "GMT") {
+    return true;
+  }
+  if (!IANA_AREA_LOCATION_PATTERN.test(value)) {
+    return false;
+  }
+  try {
+    const resolved = new Intl.DateTimeFormat(undefined, {
+      timeZone: value,
+    }).resolvedOptions().timeZone;
+    // Reject case-only misspellings (e.g. "America/NEW_YORK") while keeping canonical aliases (e.g. "US/Eastern")
+    return resolved === value || resolved.toLowerCase() !== value.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Parses and validates an optional IANA time zone input.
+ * Returns `undefined` if empty/whitespace, and calls `onError` on invalid zones.
+ */
+export function parseOptionalIanaTimeZone(
+  value: unknown,
+  fieldLabel: string,
+  onError: (message: string) => never
+): string | undefined {
+  const raw = parseOptionalString(value);
+  if (!raw) {
+    return undefined;
+  }
+  if (!isValidIanaTimeZone(raw)) {
+    onError(
+      `${fieldLabel} must be a valid IANA time zone identifier, such as America/New_York or UTC.`
+    );
+  }
+  return raw;
+}
+
+/**
+ * Resolves a scheduling IANA time zone: strictly validates explicit user input,
+ * then falls back to a valid `bundle.meta.timezone`, and finally `"UTC"`.
+ */
+export function resolveScheduleTimeZone(
+  inputTimeZone: unknown,
+  metaTimeZone: unknown,
+  onError: (message: string) => never
+): string {
+  const explicit = parseOptionalIanaTimeZone(
+    inputTimeZone,
+    "Time Zone",
+    onError
+  );
+  if (explicit) {
+    return explicit;
+  }
+  const meta = parseOptionalString(metaTimeZone);
+  if (meta && isValidIanaTimeZone(meta)) {
+    return meta;
+  }
+  return "UTC";
+}
+
 /**
  * Truncates user-facing error messages to <= 250 characters so Zapier
  * does not clip critical guidance mid-sentence.
