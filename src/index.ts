@@ -10,11 +10,17 @@ import findAdChangeSheet from "./searches/findAdChangeSheet.js";
 import findPost from "./searches/findPost.js";
 import findProfile from "./searches/findProfile.js";
 import findSocialAccount from "./searches/findSocialAccount.js";
+import adProposalStatusChanged from "./triggers/adProposalStatusChanged.js";
 import listAdAccounts from "./triggers/hidden/listAdAccounts.js";
 import listPosts from "./triggers/hidden/listPosts.js";
 import listProfiles from "./triggers/hidden/listProfiles.js";
 import listReviewBatches from "./triggers/hidden/listReviewBatches.js";
 import listSocialAccounts from "./triggers/hidden/listSocialAccounts.js";
+import newAnalyticsSnapshot from "./triggers/newAnalyticsSnapshot.js";
+import newPost from "./triggers/newPost.js";
+import postStatusChanged from "./triggers/postStatusChanged.js";
+import reviewBatchUpdated from "./triggers/reviewBatchUpdated.js";
+import socialAccountStatusChanged from "./triggers/socialAccountStatusChanged.js";
 import { APP_VERSION } from "./version.js";
 
 export default defineApp({
@@ -32,6 +38,12 @@ export default defineApp({
   },
 
   triggers: {
+    [newPost.key]: newPost,
+    [postStatusChanged.key]: postStatusChanged,
+    [reviewBatchUpdated.key]: reviewBatchUpdated,
+    [socialAccountStatusChanged.key]: socialAccountStatusChanged,
+    [adProposalStatusChanged.key]: adProposalStatusChanged,
+    [newAnalyticsSnapshot.key]: newAnalyticsSnapshot,
     [listSocialAccounts.key]: listSocialAccounts,
     [listProfiles.key]: listProfiles,
     [listPosts.key]: listPosts,
