@@ -122,7 +122,8 @@ function formatDomainRejection(body: Record<string, unknown>): ParsedPealError |
     return undefined;
   }
 
-  const reason = parseOptionalString(body.reason);
+  const reason =
+    parseOptionalString(body.reason) ?? parseOptionalString(body.message);
   const action = parseOptionalString(body.action);
   const option = parseOptionalString(body.option);
   const platform = parseOptionalString(body.platform);

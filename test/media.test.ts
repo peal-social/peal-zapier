@@ -135,6 +135,7 @@ describe("media upload pipeline", () => {
 
     expect(seenBody).toStrictEqual({
       fileName: "launch-photo.png",
+      mimeType: "image/png",
       sourceUrl: "https://assets.example.com/campaigns/launch-photo.png?v=1",
       profileId: "prof_acme_01",
     });
@@ -405,5 +406,126 @@ describe("media upload pipeline", () => {
     ).rejects.toThrow("Storage verification failed.");
 
     expect(cleanupScope.isDone()).toBe(true);
+  });
+
+  it("maps external 401 file download and presigned PUT 401 to MEDIA_* errors instead of RefreshAuthError", async () => {
+    nock("https://private-storage.example.com")
+      .get("/secret.png")
+      .reply(401, "Unauthorized");
+
+    await expect(
+      appTester(
+        (z) =>
+          uploadFileToPeal(z, {
+            fileUrl: "https://private-storage.example.com/secret.png",
+          }),
+        { authData: AUTH_DATA }
+      )
+    ).rejects.toMatchObject({
+      name: "AppError",
+      message: expect.stringContaining("HTTP 401 Unauthorized"),
+    });
+
+    // Presigned storage PUT 401 triggers DELETE cleanup without throwing RefreshAuthError
+    nock("https://zapier-files.example.com")
+      .get("/banner.png")
+      .reply(200, PNG_BYTES, { "content-type": "image/png" });
+
+    nock(API_BASE_URL)
+      .post("/v1/media/uploads")
+      .reply(200, {
+        data: {
+          mediaId: "med_put_401",
+          objectKey: "ws_northstar/media/med_put_401/banner.png",
+          publicUrl: "https://cdn.peal.social/ws_northstar/media/med_put_401/banner.png",
+          uploadMode: "single_put",
+          uploadUrl: "https://s3.r2.example.com/bucket/med_put_401",
+          headers: { "content-type": "image/png" },
+        },
+      });
+
+    nock("https://s3.r2.example.com").put("/bucket/med_put_401").reply(401, "Expired");
+
+    const abortScope = nock(API_BASE_URL)
+      .delete("/v1/media/uploads/med_put_401")
+      .reply(200, {
+        data: {
+          mediaId: "med_put_401",
+          objectKey: "ws_northstar/media/med_put_401/banner.png",
+          publicUrl: "https://cdn.peal.social/ws_northstar/media/med_put_401/banner.png",
+          status: "aborted",
+        },
+      });
+
+    await expect(
+      appTester(
+        (z) =>
+          uploadFileToPeal(z, {
+            fileUrl: "https://zapier-files.example.com/banner.png",
+          }),
+        { authData: AUTH_DATA }
+      )
+    ).rejects.toMatchObject({
+      name: "AppError",
+      message: expect.stringContaining("Presigned storage upload failed (HTTP 401)"),
+    });
+    expect(abortScope.isDone()).toBe(true);
+  });
+
+  it("infers mimeType for .m4v URLs and probes HEAD Content-Type for extensionless CDN URLs", async () => {
+    let m4vBody: Record<string, unknown> | undefined;
+    nock(API_BASE_URL)
+      .post("/v1/media/from-url", (body: Record<string, unknown>) => {
+        m4vBody = body;
+        return true;
+      })
+      .reply(200, {
+        data: {
+          mediaId: "med_m4v_01",
+          objectKey: "ws_northstar/media/med_m4v_01/promo.m4v",
+          publicUrl: "https://cdn.peal.social/ws_northstar/media/med_m4v_01/promo.m4v",
+          status: "ready",
+        },
+      });
+
+    await appTester(
+      (z) =>
+        ingestMediaFromUrl(z, {
+          sourceUrl: "https://cdn.example.com/promo.m4v",
+        }),
+      { authData: AUTH_DATA }
+    );
+    expect(m4vBody?.mimeType).toBe("video/mp4");
+
+    // Extensionless Unsplash-style CDN URL probed via HEAD Content-Type
+    nock("https://images.unsplash.example.com")
+      .head("/photo-12345")
+      .reply(200, "", { "content-type": "image/jpeg; charset=utf-8" });
+
+    let cdnBody: Record<string, unknown> | undefined;
+    nock(API_BASE_URL)
+      .post("/v1/media/from-url", (body: Record<string, unknown>) => {
+        cdnBody = body;
+        return true;
+      })
+      .reply(200, {
+        data: {
+          mediaId: "med_cdn_01",
+          objectKey: "ws_northstar/media/med_cdn_01/photo-12345.jpg",
+          publicUrl: "https://cdn.peal.social/ws_northstar/media/med_cdn_01/photo-12345.jpg",
+          status: "ready",
+        },
+      });
+
+    const cdnAsset = await appTester(
+      (z) =>
+        ingestMediaFromUrl(z, {
+          sourceUrl: "https://images.unsplash.example.com/photo-12345",
+        }),
+      { authData: AUTH_DATA }
+    );
+    expect(cdnBody?.mimeType).toBe("image/jpeg");
+    expect(cdnBody?.fileName).toBe("photo-12345.jpg");
+    expect(cdnAsset.mimeType).toBe("image/jpeg");
   });
 });

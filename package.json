@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "main": "dist/index.js",
+  "exports": "./dist/index.js",
   "license": "Apache-2.0",
   "description": "Peal is a social media publishing, client review, analytics, and paid ads control plane for marketing teams and AI agents.",
   "homepage": "https://peal.social",
@@ -24,8 +25,9 @@
     "test": "vitest run",
     "zapier:test": "npm run build && zapier-platform test",
     "validate": "npm run build && zapier-platform validate --fail-for-publishing",
+    "build:zapier": "node scripts/verify-zapier-build.mjs",
     "icon:generate": "node --experimental-strip-types scripts/generate-icon.ts",
-    "verify": "npm run typecheck && npm run build && npm test && npm run validate"
+    "verify": "npm run typecheck && npm run build && npm test && npm run validate && npm run build:zapier"
   },
   "dependencies": {
     "zapier-platform-core": "19.4.0"

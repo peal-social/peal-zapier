@@ -24,3 +24,4 @@ jobs:
       - run: npm test
       - run: npm run zapier:test
       - run: npm run validate
+      - run: npm run build:zapier

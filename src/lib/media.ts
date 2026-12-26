@@ -9,6 +9,7 @@ import {
 import { parseOptionalString } from "./parsers.js";
 import { generateOpaqueId, pealRestRequest } from "./pealClient.js";
 
+const MEDIA_HEAD_TIMEOUT_MS = 5_000;
 const MEDIA_FROM_URL_TIMEOUT_MS = 25_000;
 const MEDIA_DOWNLOAD_TIMEOUT_MS = 20_000;
 const MEDIA_PUT_TIMEOUT_MS = 25_000;
@@ -22,6 +23,9 @@ const REJECTED_ISOBMFF_BRANDS = new Set([
   "heix",
   "hevc",
   "hevx",
+  "m4a ",
+  "m4b ",
+  "m4p ",
   "mif1",
   "msf1",
 ]);
@@ -237,6 +241,14 @@ export function detectMediaTypeFromBytes(buf: Buffer): MediaType | undefined {
     return "video/mp4";
   }
 
+  // Legacy pre-ftyp QuickTime container atoms (`moov` / `wide`)
+  if (buf.length >= 8) {
+    const atom = buf.subarray(4, 8).toString("ascii");
+    if (atom === "moov" || atom === "wide") {
+      return "video/quicktime";
+    }
+  }
+
   return undefined;
 }
 
@@ -362,13 +374,46 @@ export async function ingestMediaFromUrl(
   }
 
   const urlName = extractFileNameFromUrl(sourceUrl);
-  const inferredMime =
+  let resolvedMime: MediaType | undefined =
     (explicitMimeType as MediaType | undefined) ??
     inferMediaTypeFromName(input.fileName) ??
     inferMediaTypeFromName(urlName);
 
-  const fallbackExt = inferredMime ? extensionForMediaType(inferredMime) : "bin";
-  const fileName = sanitizeFileName([input.fileName, urlName], fallbackExt);
+  // Best-effort HEAD Content-Type probe for extensionless CDN URLs (Unsplash, Cloudinary, etc.)
+  if (!resolvedMime) {
+    try {
+      const headRes = await z.request({
+        method: "HEAD",
+        url: sourceUrl,
+        raw: true,
+        skipThrowForStatus: true,
+        timeout: MEDIA_HEAD_TIMEOUT_MS,
+      });
+      if (headRes.status >= 200 && headRes.status < 300) {
+        const rawCt = headRes.getHeader("content-type")?.split(";")[0]?.trim().toLowerCase();
+        if (isSupportedMediaType(rawCt)) {
+          resolvedMime = rawCt;
+        }
+      }
+      if (
+        headRes.body &&
+        "destroy" in headRes.body &&
+        typeof headRes.body.destroy === "function"
+      ) {
+        headRes.body.destroy();
+      }
+    } catch {
+      // Best-effort HEAD probe must never block or rotate Peal OAuth tokens
+    }
+  }
+
+  const fallbackExt = resolvedMime ? extensionForMediaType(resolvedMime) : "bin";
+  let fileName = sanitizeFileName([input.fileName, urlName], fallbackExt);
+  if (resolvedMime && !inferMediaTypeFromName(fileName)) {
+    const ext = extensionForMediaType(resolvedMime);
+    const maxBase = MAX_FILENAME_LENGTH - ext.length - 1;
+    fileName = `${fileName.slice(0, maxBase)}.${ext}`;
+  }
   const profileId = parseOptionalString(input.profileId);
 
   const response = await pealRestRequest<MediaFinalizeEnvelope>(z, {
@@ -379,7 +424,7 @@ export async function ingestMediaFromUrl(
     body: {
       fileName,
       sourceUrl,
-      ...(explicitMimeType ? { mimeType: explicitMimeType } : {}),
+      ...(resolvedMime ? { mimeType: resolvedMime } : {}),
       ...(profileId ? { profileId } : {}),
     },
   });
@@ -394,7 +439,7 @@ export async function ingestMediaFromUrl(
   }
 
   const resolvedMimeType =
-    inferredMime ??
+    resolvedMime ??
     inferMediaTypeFromName(asset.objectKey) ??
     "application/octet-stream";
 
@@ -435,13 +480,27 @@ export async function uploadFileToPeal(
     );
   }
 
-  const downloadRes = await z.request({
-    method: "GET",
-    url: fileUrl,
-    raw: true,
-    skipThrowForStatus: true,
-    timeout: MEDIA_DOWNLOAD_TIMEOUT_MS,
-  });
+  let downloadRes;
+  try {
+    downloadRes = await z.request({
+      method: "GET",
+      url: fileUrl,
+      raw: true,
+      skipThrowForStatus: true,
+      timeout: MEDIA_DOWNLOAD_TIMEOUT_MS,
+      size: MAX_LAMBDA_MEDIA_BYTES + 1,
+    });
+  } catch (err) {
+    // Prevent zapier-platform-core's throwForStaleAuth on external 401s from rotating Peal tokens
+    if (err instanceof Error && err.name === "RefreshAuthError") {
+      throw new z.errors.Error(
+        "Could not download media file from URL (HTTP 401 Unauthorized). Verify the file link is publicly accessible.",
+        "MEDIA_DOWNLOAD_FAILED",
+        401
+      );
+    }
+    throw err;
+  }
 
   if (downloadRes.status >= 400) {
     if (
@@ -584,14 +643,26 @@ export async function uploadFileToPeal(
       putHeaders[key] = val;
     }
 
-    const putRes = await z.request({
-      method: "PUT",
-      url: uploadUrl,
-      body: buffer,
-      headers: putHeaders,
-      skipThrowForStatus: true,
-      timeout: MEDIA_PUT_TIMEOUT_MS,
-    });
+    let putRes;
+    try {
+      putRes = await z.request({
+        method: "PUT",
+        url: uploadUrl,
+        body: buffer,
+        headers: putHeaders,
+        skipThrowForStatus: true,
+        timeout: MEDIA_PUT_TIMEOUT_MS,
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === "RefreshAuthError") {
+        throw new z.errors.Error(
+          "Presigned storage upload failed (HTTP 401).",
+          "MEDIA_STORAGE_PUT_FAILED",
+          401
+        );
+      }
+      throw err;
+    }
 
     if (putRes.status >= 400) {
       throw new z.errors.Error(

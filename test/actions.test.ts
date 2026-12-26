@@ -1130,6 +1130,77 @@ describe("core create actions", () => {
       });
     });
 
+    it("requires positive proposed_daily_budget_minor_units for updateBudget/resumeCampaign and computes delta when server returns null currentDailyBudgetMinorUnits", async () => {
+      await expect(
+        appTester(App.creates.propose_ad_change.operation.perform, {
+          authData: AUTH_DATA,
+          inputData: {
+            ad_account_id: "ad_eu_meta",
+            kind: "updateBudget",
+            target_ref: "camp_winter_01",
+            field: "daily_budget",
+            proposed_value: "7500",
+            rationale: "Scale budget",
+          },
+        })
+      ).rejects.toThrow("must be a positive integer");
+
+      nock(API_BASE_URL)
+        .get("/v1/WorkspaceAds/ws_northstar")
+        .reply(200, {
+          accounts: {
+            ad_eu_meta: {
+              displayName: "EU Meta Account",
+              network: "meta",
+              currency: "EUR",
+              status: "connectedReadOnly",
+            },
+          },
+          proposals: {},
+        });
+
+      nock(API_BASE_URL)
+        .post("/v1/ads/change-sheets")
+        .reply(200, {
+          data: {
+            id: "prop_null_curr",
+            adAccountId: "ad_eu_meta",
+            network: "meta",
+            currency: "EUR",
+            kind: "updateBudget",
+            targetRef: "camp_winter_01",
+            field: "daily_budget",
+            currentValue: "5000",
+            proposedValue: "7500",
+            rationale: "Scale budget",
+            status: "pendingApproval",
+            approvedBy: null,
+            currentDailyBudgetMinorUnits: null,
+            proposedDailyBudgetMinorUnits: 7500,
+          },
+        });
+
+      const res = await appTester(
+        App.creates.propose_ad_change.operation.perform,
+        {
+          authData: AUTH_DATA,
+          inputData: {
+            ad_account_id: "ad_eu_meta",
+            kind: "updateBudget",
+            target_ref: "camp_winter_01",
+            field: "daily_budget",
+            current_value: "5000",
+            proposed_value: "7500",
+            rationale: "Scale budget",
+            current_daily_budget_minor_units: "5000",
+            proposed_daily_budget_minor_units: "7500",
+          },
+        }
+      );
+
+      expect(res.estimated_daily_spend_delta_minor_units).toBe(2500);
+    });
+
     it("rejects disconnected or missing ad accounts cleanly", async () => {
       nock(API_BASE_URL)
         .get("/v1/WorkspaceAds/ws_northstar")

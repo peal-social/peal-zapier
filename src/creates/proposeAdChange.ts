@@ -114,7 +114,7 @@ const inputFields = defineInputFields([
     type: "integer",
     required: false,
     helpText:
-      "Optional proposed daily budget in integer currency minor units (for example `7500` equals $75.00 USD).",
+      "Required (greater than 0) for Update Budget and Resume Campaign changes. Integer currency minor units (for example `7500` equals $75.00 USD).",
   },
 ]);
 
@@ -187,6 +187,15 @@ const perform = (async (z, bundle): Promise<MappedAdProposal> => {
     { min: 0, onError: onValidationError }
   );
 
+  if (
+    (kind === "updateBudget" || kind === "resumeCampaign") &&
+    (proposedDailyBudgetMinorUnits === undefined || proposedDailyBudgetMinorUnits <= 0)
+  ) {
+    onValidationError(
+      "Proposed Daily Budget (Minor Units) must be a positive integer for Update Budget and Resume Campaign proposals."
+    );
+  }
+
   const adsView = await readDomainView<WorkspaceAdsView>(
     z,
     "WorkspaceAds",
@@ -243,11 +252,18 @@ const perform = (async (z, bundle): Promise<MappedAdProposal> => {
   });
 
   const sheet = response.data.data;
-  const estimatedDelta =
-    typeof sheet.currentDailyBudgetMinorUnits === "number" &&
+  const effectiveCurrentBudget =
+    typeof sheet.currentDailyBudgetMinorUnits === "number"
+      ? sheet.currentDailyBudgetMinorUnits
+      : currentDailyBudgetMinorUnits;
+  const effectiveProposedBudget =
     typeof sheet.proposedDailyBudgetMinorUnits === "number"
-      ? sheet.proposedDailyBudgetMinorUnits - sheet.currentDailyBudgetMinorUnits
-      : 0;
+      ? sheet.proposedDailyBudgetMinorUnits
+      : proposedDailyBudgetMinorUnits;
+  const estimatedDelta =
+    effectiveCurrentBudget !== undefined && effectiveProposedBudget !== undefined
+      ? effectiveProposedBudget - effectiveCurrentBudget
+      : (effectiveProposedBudget ?? 0);
 
   return mapAdProposal(
     sheet.id,

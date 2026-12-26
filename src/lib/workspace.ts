@@ -29,6 +29,30 @@ export interface WorkspaceMembersView {
   readonly timeZone?: string | null;
 }
 
+const RESERVED_WORKSPACE_SLUGS = new Set([
+  "account",
+  "api",
+  "connect",
+  "demo",
+  "invite",
+  "login",
+  "oauth",
+  "onboarding",
+  "review",
+  "signup",
+]);
+
+export function safeWorkspaceAddress(
+  slug: string | null | undefined,
+  workspaceId: string
+): string {
+  const clean = parseOptionalString(slug);
+  if (!clean || RESERVED_WORKSPACE_SLUGS.has(clean.toLowerCase())) {
+    return workspaceId;
+  }
+  return clean;
+}
+
 export function humanizePlanTier(planTier: string | undefined): string {
   if (!planTier) {
     return "Workspace";
@@ -46,7 +70,10 @@ export async function resolveWorkspaceContext(
 ): Promise<WorkspaceContext> {
   const authWorkspaceId = parseOptionalString(bundle.authData.workspaceId);
   if (authWorkspaceId) {
-    const slug = parseOptionalString(bundle.authData.workspaceSlug) ?? authWorkspaceId;
+    const slug = safeWorkspaceAddress(
+      parseOptionalString(bundle.authData.workspaceSlug),
+      authWorkspaceId
+    );
     const name = parseOptionalString(bundle.authData.workspaceName) ?? slug;
     const planTier = parseOptionalString(bundle.authData.workspacePlanTier) ?? "free";
     return {

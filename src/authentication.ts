@@ -125,16 +125,29 @@ export async function getAccessToken(
     formBody.code_verifier = codeVerifier;
   }
 
-  const tokenResp = await z.request<OAuthTokenResponse>({
-    method: "POST",
-    url: OAUTH_TOKEN_URL,
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      Accept: "application/json",
-    },
-    body: formBody,
-    skipThrowForStatus: true,
-  });
+  let tokenResp;
+  try {
+    tokenResp = await z.request<OAuthTokenResponse>({
+      method: "POST",
+      url: OAUTH_TOKEN_URL,
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+      },
+      body: formBody,
+      skipThrowForStatus: true,
+    });
+  } catch (err) {
+    // zapier-platform-core's throwForStaleAuth intercepts HTTP 401 before skipThrowForStatus
+    if (err instanceof Error && err.name === "RefreshAuthError") {
+      throw new z.errors.Error(
+        "Unable to complete Peal OAuth sign-in (HTTP 401). Verify CLIENT_ID and CLIENT_SECRET.",
+        "invalid_client",
+        401
+      );
+    }
+    throw err;
+  }
 
   if (tokenResp.status >= 400) {
     const parsed = parsePealErrorEnvelope(tokenResp.data, tokenResp.status);
@@ -188,21 +201,32 @@ export async function refreshAccessToken(
 
   const { clientId, clientSecret } = getClientCredentials(z);
 
-  const tokenResp = await z.request<OAuthTokenResponse>({
-    method: "POST",
-    url: OAUTH_TOKEN_URL,
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      Accept: "application/json",
-    },
-    body: {
-      grant_type: "refresh_token",
-      refresh_token: existingRefreshToken,
-      client_id: clientId,
-      client_secret: clientSecret,
-    },
-    skipThrowForStatus: true,
-  });
+  let tokenResp;
+  try {
+    tokenResp = await z.request<OAuthTokenResponse>({
+      method: "POST",
+      url: OAUTH_TOKEN_URL,
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+      },
+      body: {
+        grant_type: "refresh_token",
+        refresh_token: existingRefreshToken,
+        client_id: clientId,
+        client_secret: clientSecret,
+      },
+      skipThrowForStatus: true,
+    });
+  } catch (err) {
+    // zapier-platform-core's throwForStaleAuth intercepts HTTP 401 before skipThrowForStatus
+    if (err instanceof Error && err.name === "RefreshAuthError") {
+      throw new z.errors.ExpiredAuthError(
+        "Your Peal connection expired or was revoked. Please reconnect your Peal account."
+      );
+    }
+    throw err;
+  }
 
   if (tokenResp.status === 400 || tokenResp.status === 401) {
     throw new z.errors.ExpiredAuthError(

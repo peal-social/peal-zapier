@@ -218,6 +218,36 @@ describe("OAuth 2.1 PKCE authentication", () => {
     ).rejects.toMatchObject({
       name: "ExpiredAuthError",
     });
+
+    // HTTP 401 on refreshAccessToken must become ExpiredAuthError (not RefreshAuthError loop)
+    nock(API_BASE_URL)
+      .post("/api/auth/oauth2/token")
+      .reply(401, { error: "invalid_client" });
+
+    await expect(
+      appTester(App.authentication!.oauth2Config.refreshAccessToken!, {
+        authData: {
+          refresh_token: SYNTHETIC_REFRESH_TOKEN,
+        },
+      })
+    ).rejects.toMatchObject({
+      name: "ExpiredAuthError",
+    });
+
+    // HTTP 401 on getAccessToken must surface actionable client error (not empty RefreshAuthError)
+    nock(API_BASE_URL)
+      .post("/api/auth/oauth2/token")
+      .reply(401, { error: "invalid_client" });
+
+    await expect(
+      appTester(App.authentication!.oauth2Config.getAccessToken, {
+        inputData: {
+          code: "auth_code_synthetic_01",
+          code_verifier: "verifier_synthetic_01",
+          redirect_uri: "https://zapier.com/dashboard/auth/oauth/return/App123CLIAPI/",
+        },
+      })
+    ).rejects.toThrow("Verify CLIENT_ID and CLIENT_SECRET");
   });
 
   it("tests auth via GET /v1/usage with humanized planTierLabel and survives offline stub inspection", async () => {
