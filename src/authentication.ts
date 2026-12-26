@@ -284,8 +284,8 @@ export async function refreshAccessToken(
 
 /**
  * Verifies the connected Peal account via `GET /v1/usage` (1st request uses `beforeRequest`
- * Bearer auth for Auth Outside Zaps / MCP / SDK compatibility, with an offline-stub guard
- * when Zapier inspects `test` with network disabled).
+ * Bearer auth for Auth Outside Zaps / MCP / SDK compatibility). Throws if HTTP 200 lacks
+ * `data.workspaceId` so false-positive 200 responses (e.g., proxy/WAF pages) cannot pass auth.
  */
 export async function testAuth(
   z: ZObject
@@ -302,19 +302,14 @@ export async function testAuth(
     url: `${API_BASE_URL}/v1/usage`,
   });
 
-  // Guard offline inspection (Auth Outside Zaps / `getAuthTemplate`), where
-  // Zapier stubs `z.request` with an empty response to capture the first request.
   const usage = usageResp?.data?.data;
   const workspaceId = parseOptionalString(usage?.workspaceId);
   if (!workspaceId) {
-    return {
-      workspaceId: "",
-      workspaceSlug: "",
-      workspaceName: "",
-      planTier: "",
-      planTierLabel: "",
-      accountsConnected: 0,
-    };
+    throw new z.errors.Error(
+      "Connected Peal token did not return a workspace ID from /v1/usage.",
+      "WORKSPACE_UNRESOLVED",
+      401
+    );
   }
 
   const planTier = parseOptionalString(usage?.planTier) ?? "free";

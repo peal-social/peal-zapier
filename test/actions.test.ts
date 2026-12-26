@@ -936,6 +936,87 @@ describe("core create actions", () => {
       expect(sentParts).toStrictEqual([{ text: "", mediaIds: ["med_story_2"] }]);
       expect(updated.revision).toBe(1);
     });
+
+    it("preserves existing post text on partial updates when Post Text is left blank", async () => {
+      let updateInput: Record<string, unknown> | undefined;
+      const longExistingCaption = "Existing full caption ".repeat(10).trim();
+
+      nock(API_BASE_URL)
+        .get("/v1/WorkspacePosts/ws_northstar")
+        .reply(200, {
+          posts: {
+            post_partial_edit: {
+              status: "draft",
+              title: "Old Title",
+              previewText: longExistingCaption.slice(0, 140),
+              partCount: 1,
+              parts: [{ text: longExistingCaption, mediaIds: ["med_hero"] }],
+              targetCount: 1,
+              targets: [
+                { targetId: "tgt_li", socialAccountId: "sa_li", platform: "linkedin" },
+              ],
+              revision: 1,
+            },
+          },
+        });
+      nock(API_BASE_URL)
+        .get("/v1/WorkspaceConnections/ws_northstar")
+        .reply(200, {
+          connections: {
+            sa_li: {
+              displayName: "Northstar LinkedIn",
+              handle: "@northstar",
+              platform: "linkedin",
+              status: "active",
+              xAnalyticsOptIn: false,
+            },
+          },
+        });
+      nock(API_BASE_URL)
+        .post("/v1/UpdatePost", (body) => {
+          updateInput = (body as { input: Record<string, unknown> }).input;
+          return true;
+        })
+        .reply(200, {
+          reply: { revision: 2 },
+          stream: "post:ws_northstar:post_partial_edit",
+          version: 3,
+          sig: null,
+          commits: [{ stream: "post:ws_northstar:post_partial_edit", version: 3 }],
+        });
+      nock(API_BASE_URL)
+        .get("/v1/WorkspacePosts/ws_northstar")
+        .query({ stream: "post:ws_northstar:post_partial_edit", version: "3" })
+        .reply(200, {
+          posts: {
+            post_partial_edit: {
+              status: "draft",
+              title: "New Title",
+              previewText: longExistingCaption.slice(0, 140),
+              partCount: 1,
+              targetCount: 1,
+              targets: [
+                { targetId: "tgt_li", socialAccountId: "sa_li", platform: "linkedin" },
+              ],
+              revision: 2,
+            },
+          },
+        });
+
+      await appTester(App.creates.update_post.operation.perform, {
+        authData: AUTH_DATA,
+        inputData: {
+          post_id: "post_partial_edit",
+          title: "New Title",
+          text: "   ",
+        },
+      });
+
+      expect(updateInput?.parts).toStrictEqual([
+        { text: longExistingCaption, mediaIds: ["med_hero"] },
+      ]);
+      expect(updateInput?.title).toBe("New Title");
+    });
   });
 
   describe("schedule_post, submit_post_for_review, cancel_post", () => {

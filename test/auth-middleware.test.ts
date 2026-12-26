@@ -250,7 +250,7 @@ describe("OAuth 2.1 PKCE authentication", () => {
     ).rejects.toThrow("Verify CLIENT_ID and CLIENT_SECRET");
   });
 
-  it("tests auth via GET /v1/usage with humanized planTierLabel and survives offline stub inspection", async () => {
+  it("tests auth via GET /v1/usage with humanized planTierLabel and rejects false-positive HTTP 200 responses missing workspaceId", async () => {
     nock(API_BASE_URL)
       .get("/v1/usage")
       .matchHeader("authorization", `Bearer ${SYNTHETIC_ACCESS_TOKEN}`)
@@ -283,19 +283,13 @@ describe("OAuth 2.1 PKCE authentication", () => {
       accountsConnected: 6,
     });
 
-    // Offline stub inspection (Auth Outside Zaps / getAuthTemplate): empty 200 payload
+    // False-positive HTTP 200 without data.workspaceId (e.g., WAF/maintenance page) must fail auth
     nock(API_BASE_URL).get("/v1/usage").reply(200, {});
-    const offlineResult = await appTester(App.authentication!.test, {
-      authData: { access_token: SYNTHETIC_ACCESS_TOKEN },
-    });
-    expect(offlineResult).toStrictEqual({
-      workspaceId: "",
-      workspaceSlug: "",
-      workspaceName: "",
-      planTier: "",
-      planTierLabel: "",
-      accountsConnected: 0,
-    });
+    await expect(
+      appTester(App.authentication!.test, {
+        authData: { access_token: SYNTHETIC_ACCESS_TOKEN },
+      })
+    ).rejects.toThrow("did not return a workspace ID");
   });
 });
 
