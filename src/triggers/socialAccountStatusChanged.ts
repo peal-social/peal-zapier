@@ -120,9 +120,8 @@ const perform = (async (z, bundle) => {
   const statusFilter = parseOptionalString(bundle.inputData.status);
   const platformFilter = parseOptionalString(bundle.inputData.platform);
   const profileFilter = parseOptionalString(bundle.inputData.profile_id);
-  const limit = bundle.meta?.isLoadingSample ? MAX_SAMPLE_ITEMS : MAX_POLL_ITEMS;
 
-  return Object.entries(view.connections)
+  const ordered = Object.entries(view.connections)
     .filter(([, conn]) => {
       if (conn.status === "disconnected") {
         return false;
@@ -147,16 +146,22 @@ const perform = (async (z, bundle) => {
       return true;
     })
     .reverse()
-    .sort(([, a], [, b]) => getConnectionPriority(a) - getConnectionPriority(b))
-    .slice(0, limit)
-    .map(([socialAccountId, conn]) =>
-      mapSocialAccount(
-        socialAccountId,
-        conn,
-        ctx.workspaceSlug,
-        `${socialAccountId}:${conn.status}:${conn.paused ? "paused" : "live"}`
-      )
-    );
+    .sort(([, a], [, b]) => getConnectionPriority(a) - getConnectionPriority(b));
+
+  const selected = bundle.meta?.isLoadingSample
+    ? ordered.slice(0, MAX_SAMPLE_ITEMS)
+    : bundle.meta?.isPopulatingDedupe
+      ? ordered
+      : ordered.slice(0, MAX_POLL_ITEMS);
+
+  return selected.map(([socialAccountId, conn]) =>
+    mapSocialAccount(
+      socialAccountId,
+      conn,
+      ctx.workspaceSlug,
+      `${socialAccountId}:${conn.status}:${conn.paused ? "paused" : "live"}`
+    )
+  );
 }) satisfies PollingTriggerPerform<typeof inputFields>;
 
 export default defineTrigger({

@@ -42,7 +42,9 @@ const inputFields = defineInputFields([
     key: "text",
     label: "Post Text",
     type: "text",
-    required: true,
+    required: false,
+    helpText:
+      "Updated post caption or body text. Optional when the post has attached or preserved media.",
   },
   {
     key: "title",
@@ -91,9 +93,6 @@ const perform = (async (z, bundle): Promise<MappedPost> => {
   }
 
   const text = parseOptionalString(input.text);
-  if (!text) {
-    onValidationError("Post Text is required.");
-  }
 
   // OMIT title when empty/whitespace so cleanInputData: false never wipes existing title
   const title = parseOptionalString(input.title);
@@ -189,6 +188,13 @@ const perform = (async (z, bundle): Promise<MappedPost> => {
         ? [...existingFirstPart.mediaIds]
         : [];
 
+  const resolvedText = text ?? "";
+  if (resolvedText.length === 0 && firstPartMediaIds.length === 0) {
+    onValidationError(
+      "Provide Post Text or attach/keep at least one media item."
+    );
+  }
+
   const firstPartAltText =
     requestedMediaIds.length === 0 && existingFirstPart?.altTextByMediaId
       ? existingFirstPart.altTextByMediaId
@@ -214,7 +220,7 @@ const perform = (async (z, bundle): Promise<MappedPost> => {
 
   const parts = [
     {
-      text,
+      text: resolvedText,
       mediaIds: firstPartMediaIds,
       ...(firstPartAltText ? { altTextByMediaId: firstPartAltText } : {}),
     },
@@ -257,7 +263,7 @@ const perform = (async (z, bundle): Promise<MappedPost> => {
     postId,
     {
       status: existingPost.status === "inReview" ? "inReview" : "draft",
-      previewText: text,
+      previewText: resolvedText,
       partCount: parts.length,
       targetCount: targets.length,
       targets,

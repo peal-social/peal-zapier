@@ -222,6 +222,20 @@ describe("visible polling triggers", () => {
       expect(pollAll[0].id).toBe("post_105");
       expect(pollAll[99].id).toBe("post_006");
 
+      // isPopulatingDedupe returns ALL matching items uncapped to prevent sliding-window false positives
+      nock(API_BASE_URL)
+        .get("/v1/WorkspacePosts/ws_northstar")
+        .reply(200, { posts });
+
+      const dedupeSeed = await appTester(App.triggers.new_post.operation.perform, {
+        authData: AUTH_DATA,
+        inputData: {},
+        meta: { isPopulatingDedupe: true },
+      });
+      expect(dedupeSeed).toHaveLength(105);
+      expect(dedupeSeed[0].id).toBe("post_105");
+      expect(dedupeSeed[104].id).toBe("post_001");
+
       // Null workspace view -> []
       nock(API_BASE_URL).get("/v1/WorkspacePosts/ws_northstar").reply(200, null);
       const empty = await appTester(App.triggers.new_post.operation.perform, {

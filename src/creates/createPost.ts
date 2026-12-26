@@ -112,6 +112,9 @@ function buildPlatformOptions(
   switch (platform) {
     case "youtube": {
       const title = parseOptionalString(input.youtube_title);
+      if (title && title.length > 100) {
+        onError("YouTube Title must be 100 characters or fewer.");
+      }
       const privacy = assertValidChoice(
         parseOptionalString(input.youtube_privacy),
         YOUTUBE_PRIVACY_CHOICES,
@@ -223,7 +226,9 @@ const inputFields = defineInputFields([
     key: "text",
     label: "Post Text",
     type: "text",
-    required: true,
+    required: false,
+    helpText:
+      "Post caption or body text. Optional when attaching media (such as Instagram or Facebook Stories).",
   },
   {
     key: "title",
@@ -316,6 +321,8 @@ const inputFields = defineInputFields([
     required: false,
     group: "platform_options",
     choices: TIKTOK_DELIVERY_MODE_CHOICES,
+    helpText:
+      "Defaults to Direct Post. Choose Draft Inbox to send to your TikTok inbox without setting a privacy level.",
   },
   {
     key: "tiktok_privacy_level",
@@ -324,6 +331,8 @@ const inputFields = defineInputFields([
     required: false,
     group: "platform_options",
     choices: TIKTOK_PRIVACY_CHOICES,
+    helpText:
+      "Required when scheduling a TikTok Direct Post (unless Delivery Mode is set to Draft Inbox).",
   },
   {
     key: "instagram_format",
@@ -415,8 +424,15 @@ const perform = (async (z, bundle): Promise<MappedPost> => {
   }
 
   const text = parseOptionalString(input.text);
-  if (!text) {
-    onValidationError("Post Text is required.");
+  const initialMediaIds = parseStringList(input.media_ids);
+  const mediaFile = parseOptionalString(input.media_file);
+  const mediaUrl = parseOptionalString(input.media_url);
+  const mediaMimeType = parseOptionalString(input.media_mime_type);
+
+  if (!text && initialMediaIds.length === 0 && !mediaFile && !mediaUrl) {
+    onValidationError(
+      "Provide Post Text or attach at least one media item (Media IDs, Media File, or Media URL)."
+    );
   }
 
   const title = parseOptionalString(input.title);
@@ -497,6 +513,17 @@ const perform = (async (z, bundle): Promise<MappedPost> => {
           400
         );
       }
+      if (conn.platform === "tiktok") {
+        const tiktokDeliveryMode = parseOptionalString(input.tiktok_delivery_mode);
+        const tiktokPrivacyLevel = parseOptionalString(input.tiktok_privacy_level);
+        if (tiktokDeliveryMode !== "draftInbox" && !tiktokPrivacyLevel) {
+          throw new z.errors.Error(
+            "TikTok Direct Posts require selecting a TikTok Privacy Level before scheduling, or set TikTok Delivery Mode to Draft Inbox.",
+            "TIKTOK_PRIVACY_LEVEL_REQUIRED",
+            400
+          );
+        }
+      }
     }
     resolvedTargets.push({ socialAccountId, conn });
   }
@@ -515,10 +542,7 @@ const perform = (async (z, bundle): Promise<MappedPost> => {
   });
 
   // Upload media sequentially BEFORE CreatePost (StoredMedia invariant)
-  const mediaIds: string[] = [...parseStringList(input.media_ids)];
-  const mediaFile = parseOptionalString(input.media_file);
-  const mediaUrl = parseOptionalString(input.media_url);
-  const mediaMimeType = parseOptionalString(input.media_mime_type);
+  const mediaIds: string[] = [...initialMediaIds];
 
   if (mediaFile) {
     const uploaded = await uploadFileToPeal(z, {
@@ -542,9 +566,10 @@ const perform = (async (z, bundle): Promise<MappedPost> => {
       ? Object.fromEntries(dedupedMediaIds.map((id) => [id, mediaAltText]))
       : undefined;
 
+  const resolvedText = text ?? "";
   const parts = [
     {
-      text,
+      text: resolvedText,
       mediaIds: dedupedMediaIds,
       ...(altTextByMediaId ? { altTextByMediaId } : {}),
     },
@@ -630,7 +655,7 @@ const perform = (async (z, bundle): Promise<MappedPost> => {
     postId,
     {
       status: fallbackStatus,
-      previewText: text,
+      previewText: resolvedText,
       partCount: parts.length,
       targetCount: targets.length,
       targets: targets.map((t) => ({

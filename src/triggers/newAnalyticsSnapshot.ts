@@ -98,9 +98,8 @@ const perform = (async (z, bundle) => {
 
   const platformFilter = parseOptionalString(bundle.inputData.platform);
   const socialAccountFilter = parseOptionalString(bundle.inputData.social_account_id);
-  const limit = bundle.meta?.isLoadingSample ? MAX_SAMPLE_ITEMS : MAX_POLL_ITEMS;
 
-  return Object.entries(view.organicPosts)
+  const ordered = Object.entries(view.organicPosts)
     .filter(([, row]) => {
       if (platformFilter && row.platform !== platformFilter) {
         return false;
@@ -124,9 +123,17 @@ const perform = (async (z, bundle) => {
         return 1;
       }
       return 0;
-    })
-    .slice(0, limit)
-    .map(([rowKey, row]) => mapOrganicAnalyticsRow(rowKey, row, ctx.workspaceSlug));
+    });
+
+  const selected = bundle.meta?.isLoadingSample
+    ? ordered.slice(0, MAX_SAMPLE_ITEMS)
+    : bundle.meta?.isPopulatingDedupe
+      ? ordered
+      : ordered.slice(0, MAX_POLL_ITEMS);
+
+  return selected.map(([rowKey, row]) =>
+    mapOrganicAnalyticsRow(rowKey, row, ctx.workspaceSlug)
+  );
 }) satisfies PollingTriggerPerform<typeof inputFields>;
 
 export default defineTrigger({

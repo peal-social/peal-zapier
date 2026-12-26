@@ -79,6 +79,24 @@ describe("detectMediaTypeFromBytes", () => {
     expect(detectMediaTypeFromBytes(PDF_BYTES)).toBe("application/pdf");
     expect(detectMediaTypeFromBytes(MP4_BYTES)).toBe("video/mp4");
     expect(detectMediaTypeFromBytes(MOV_BYTES)).toBe("video/quicktime");
+
+    // Real-world HandBrake/Apple/HEVC MP4s listing M4A or hevc in compatible_brands (matches Peal MediaIngest.ts)
+    const mp4WithM4aAndHevcCompat = Buffer.concat([
+      Buffer.from([0x00, 0x00, 0x00, 0x20]),
+      Buffer.from("ftypmp42", "ascii"),
+      Buffer.from([0x00, 0x00, 0x00, 0x00]),
+      Buffer.from("isomM4A hevcmp42", "ascii"),
+    ]);
+    expect(detectMediaTypeFromBytes(mp4WithM4aAndHevcCompat)).toBe("video/mp4");
+
+    // Standalone M4A audio container (major brand M4A ) is still rejected
+    const m4aAudioOnly = Buffer.concat([
+      Buffer.from([0x00, 0x00, 0x00, 0x18]),
+      Buffer.from("ftypM4A ", "ascii"),
+      Buffer.from([0x00, 0x00, 0x00, 0x00]),
+      Buffer.from("M4A isom", "ascii"),
+    ]);
+    expect(detectMediaTypeFromBytes(m4aAudioOnly)).toBeUndefined();
   });
 
   it("rejects AVIF, HEIC/HEIF, HTML, plain text, and empty buffers", () => {
