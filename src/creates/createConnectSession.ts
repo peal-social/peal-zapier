@@ -40,6 +40,7 @@ const inputFields = defineInputFields([
     label: "Profile",
     type: "string",
     dynamic: "list_profiles.id.label",
+    search: "find_profile.profile_id",
     required: true,
   },
   {

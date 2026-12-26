@@ -10,6 +10,7 @@ import {
   type PealProfile,
   type ProfilesListEnvelope,
 } from "../lib/mappers.js";
+import { PROFILE_OUTPUT_FIELDS, PROFILE_SAMPLE } from "../lib/outputSchemas.js";
 import { parseOptionalString } from "../lib/parsers.js";
 import { pealRestRequest } from "../lib/pealClient.js";
 import { resolveWorkspaceContext } from "../lib/workspace.js";
@@ -165,63 +166,7 @@ export default defineSearch({
   operation: {
     inputFields,
     perform,
-    sample: {
-      id: "prof_acme_01",
-      profile_id: "prof_acme_01",
-      external_id: "cust_acme",
-      display_name: "Acme Brand",
-      time_zone: "America/New_York",
-      created_at: "2026-12-01T10:00:00.000Z",
-      updated_at: "2026-12-15T14:30:00.000Z",
-      metadata: {},
-      app_url: "https://app.peal.social/northstar/settings/connections",
-    },
-    outputFields: [
-      { key: "id", label: "ID", type: "string", required: true },
-      {
-        key: "profile_id",
-        label: "Profile ID",
-        type: "string",
-        required: true,
-      },
-      {
-        key: "external_id",
-        label: "External ID",
-        type: "string",
-        required: true,
-      },
-      {
-        key: "display_name",
-        label: "Display Name",
-        type: "string",
-        required: true,
-      },
-      {
-        key: "time_zone",
-        label: "Time Zone",
-        type: "string",
-        required: true,
-      },
-      {
-        key: "created_at",
-        label: "Created At",
-        type: "datetime",
-        required: true,
-      },
-      {
-        key: "updated_at",
-        label: "Updated At",
-        type: "datetime",
-        required: true,
-      },
-      {
-        key: "metadata",
-        label: "Metadata",
-        type: "string",
-        dict: true,
-        required: true,
-      },
-      { key: "app_url", label: "App URL", type: "string", required: true },
-    ],
+    sample: PROFILE_SAMPLE,
+    outputFields: PROFILE_OUTPUT_FIELDS,
   },
 });
