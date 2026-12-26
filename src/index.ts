@@ -6,6 +6,11 @@ import {
   includeBearerToken,
   includeDefaultHeaders,
 } from "./lib/middleware.js";
+import listAdAccounts from "./triggers/hidden/listAdAccounts.js";
+import listPosts from "./triggers/hidden/listPosts.js";
+import listProfiles from "./triggers/hidden/listProfiles.js";
+import listReviewBatches from "./triggers/hidden/listReviewBatches.js";
+import listSocialAccounts from "./triggers/hidden/listSocialAccounts.js";
 import { APP_VERSION } from "./version.js";
 
 export default defineApp({
@@ -22,7 +27,13 @@ export default defineApp({
     throwForThrottlingEarly: false,
   },
 
-  triggers: {},
+  triggers: {
+    [listSocialAccounts.key]: listSocialAccounts,
+    [listProfiles.key]: listProfiles,
+    [listPosts.key]: listPosts,
+    [listReviewBatches.key]: listReviewBatches,
+    [listAdAccounts.key]: listAdAccounts,
+  },
   searches: {},
   creates: {},
   searchOrCreates: {},
