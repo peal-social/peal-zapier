@@ -79,6 +79,7 @@ const inputFields = defineInputFields([
     label: "Social Account",
     type: "string",
     required: false,
+    dependsOn: ["platform"],
     dynamic: "list_social_accounts.id.label",
     helpText: "Limit analytics updates to a specific connected social account.",
   },

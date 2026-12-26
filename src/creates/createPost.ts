@@ -4,7 +4,7 @@ import {
   type CreatePerform,
 } from "zapier-platform-core";
 
-import type { SocialPlatform } from "../lib/constants.js";
+import { MEDIA_TYPE_LABELS, type SocialPlatform } from "../lib/constants.js";
 import {
   mapPostSummary,
   type MappedPost,
@@ -260,7 +260,16 @@ const inputFields = defineInputFields([
     label: "Media URL",
     type: "string",
     required: false,
-    helpText: "Public HTTPS URL of an image, video, or PDF (up to 100 MiB), for example `https://example.com/photo.jpg`.",
+    helpText:
+      "Public HTTPS URL of an image, video, or PDF (up to 100 MiB), for example `https://example.com/photo.jpg`. Set Media MIME Type if the URL has no file extension.",
+  },
+  {
+    key: "media_mime_type",
+    label: "Media MIME Type",
+    type: "string",
+    required: false,
+    choices: MEDIA_TYPE_LABELS,
+    helpText: "Optional MIME type hint when Media URL has no file extension.",
   },
   {
     key: "media_alt_text",
@@ -508,13 +517,20 @@ const perform = (async (z, bundle): Promise<MappedPost> => {
   const mediaIds: string[] = [...parseStringList(input.media_ids)];
   const mediaFile = parseOptionalString(input.media_file);
   const mediaUrl = parseOptionalString(input.media_url);
+  const mediaMimeType = parseOptionalString(input.media_mime_type);
 
   if (mediaFile) {
-    const uploaded = await uploadFileToPeal(z, { fileUrl: mediaFile });
+    const uploaded = await uploadFileToPeal(z, {
+      fileUrl: mediaFile,
+      ...(mediaMimeType ? { mimeType: mediaMimeType } : {}),
+    });
     mediaIds.push(uploaded.mediaId);
   }
   if (mediaUrl) {
-    const ingested = await ingestMediaFromUrl(z, { sourceUrl: mediaUrl });
+    const ingested = await ingestMediaFromUrl(z, {
+      sourceUrl: mediaUrl,
+      ...(mediaMimeType ? { mimeType: mediaMimeType } : {}),
+    });
     mediaIds.push(ingested.mediaId);
   }
 

@@ -131,6 +131,10 @@ const perform = (async (z, bundle) => {
         if (!conn.paused) {
           return false;
         }
+      } else if (statusFilter === "active") {
+        if (conn.status !== "active" || conn.paused) {
+          return false;
+        }
       } else if (statusFilter && conn.status !== statusFilter) {
         return false;
       }

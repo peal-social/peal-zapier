@@ -25,7 +25,7 @@ interface SingleProfileEnvelope {
 const inputFields = defineInputFields([
   {
     key: "external_key",
-    label: "External ID",
+    label: "External Key",
     type: "string",
     required: false,
     helpText: "Your system's unique external identifier for the customer profile.",
