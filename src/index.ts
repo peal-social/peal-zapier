@@ -78,5 +78,25 @@ export default defineApp({
     [createConnectSession.key]: createConnectSession,
     [proposeAdChange.key]: proposeAdChange,
   },
-  searchOrCreates: {},
+  searchOrCreates: {
+    [findPost.key]: {
+      key: findPost.key,
+      display: {
+        label: "Find or Create Post",
+        description: "Finds a post or creates a new post draft if none is found.",
+      },
+      search: findPost.key,
+      create: createPost.key,
+    },
+    [findProfile.key]: {
+      key: findProfile.key,
+      display: {
+        label: "Find or Create Profile",
+        description:
+          "Finds a customer profile or creates one if it does not exist.",
+      },
+      search: findProfile.key,
+      create: createProfile.key,
+    },
+  },
 });

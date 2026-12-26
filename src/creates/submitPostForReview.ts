@@ -20,6 +20,7 @@ const inputFields = defineInputFields([
     label: "Post",
     type: "string",
     dynamic: "list_posts.id.label",
+    search: "find_post.post_id",
     required: true,
   },
 ]);
