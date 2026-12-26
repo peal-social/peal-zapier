@@ -1,6 +1,16 @@
 import zapier, { defineApp } from "zapier-platform-core";
 
 import authentication from "./authentication.js";
+import cancelPost from "./creates/cancelPost.js";
+import createConnectSession from "./creates/createConnectSession.js";
+import createPost from "./creates/createPost.js";
+import createProfile from "./creates/createProfile.js";
+import createReviewBatch from "./creates/createReviewBatch.js";
+import proposeAdChange from "./creates/proposeAdChange.js";
+import schedulePost from "./creates/schedulePost.js";
+import submitPostForReview from "./creates/submitPostForReview.js";
+import updatePost from "./creates/updatePost.js";
+import uploadMedia from "./creates/uploadMedia.js";
 import {
   handlePealErrorResponse,
   includeBearerToken,
@@ -56,6 +66,17 @@ export default defineApp({
     [findSocialAccount.key]: findSocialAccount,
     [findAdChangeSheet.key]: findAdChangeSheet,
   },
-  creates: {},
+  creates: {
+    [createPost.key]: createPost,
+    [updatePost.key]: updatePost,
+    [schedulePost.key]: schedulePost,
+    [submitPostForReview.key]: submitPostForReview,
+    [cancelPost.key]: cancelPost,
+    [uploadMedia.key]: uploadMedia,
+    [createReviewBatch.key]: createReviewBatch,
+    [createProfile.key]: createProfile,
+    [createConnectSession.key]: createConnectSession,
+    [proposeAdChange.key]: proposeAdChange,
+  },
   searchOrCreates: {},
 });
