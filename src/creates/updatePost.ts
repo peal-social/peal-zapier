@@ -256,7 +256,7 @@ const perform = (async (z, bundle): Promise<MappedPost> => {
   return mapPostSummary(
     postId,
     {
-      status: "draft",
+      status: existingPost.status === "inReview" ? "inReview" : "draft",
       previewText: text,
       partCount: parts.length,
       targetCount: targets.length,
@@ -274,7 +274,7 @@ export default defineCreate({
   display: {
     label: "Update Post",
     description:
-      "Updates an existing editable post (draft, in-review, approved, or scheduled) and resets it to draft status.",
+      "Updates an existing editable post (draft, in-review, approved, scheduled, or failed).",
   },
   operation: {
     inputFields,

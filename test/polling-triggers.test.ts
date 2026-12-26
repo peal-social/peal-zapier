@@ -366,26 +366,33 @@ describe("visible polling triggers", () => {
       ]);
     });
 
-    it("uses reverse insertion order for non-published statuses and returns [] on null view", async () => {
+    it("uses reverse insertion order for non-published statuses (so revision-0 and near-term scheduled posts surface first) and returns [] on null view", async () => {
       nock(API_BASE_URL)
         .get("/v1/WorkspacePosts/ws_northstar")
         .reply(200, {
           posts: {
-            post_fail_1: {
+            post_fail_old_edited: {
               status: "failed",
-              previewText: "Failed earlier",
+              previewText: "Older edited post",
               partCount: 1,
               targetCount: 1,
               scheduledAt: "2026-12-25T10:00:00Z",
-              revision: 1,
+              revision: 4,
             },
             post_fail_2: {
               status: "failed",
-              previewText: "Failed later",
+              previewText: "Edited later",
               partCount: 1,
               targetCount: 1,
               scheduledAt: "2026-12-20T10:00:00Z",
               revision: 2,
+            },
+            post_fail_brand_new: {
+              status: "failed",
+              previewText: "Brand-new unedited failure",
+              partCount: 1,
+              targetCount: 1,
+              revision: 0,
             },
           },
         });
@@ -398,11 +405,13 @@ describe("visible polling triggers", () => {
         }
       );
       expect(failed.map((p: { id: string }) => p.id)).toStrictEqual([
+        "post_fail_brand_new:failed:0",
         "post_fail_2:failed:2",
-        "post_fail_1:failed:1",
+        "post_fail_old_edited:failed:4",
       ]);
 
-      // Scheduled posts sort by scheduledAt descending and retain >100 items on live polls
+      // Scheduled posts keep reverse insertion order so near-term newly scheduled posts
+      // surface in top-3 editor samples ahead of older far-future posts, and retain >100 items on live polls
       const manyScheduled: Record<string, PealPostSummary> = {};
       for (let i = 1; i <= 130; i += 1) {
         manyScheduled[`post_${String(i).padStart(3, "0")}`] = {
@@ -411,15 +420,30 @@ describe("visible polling triggers", () => {
           partCount: 1,
           targetCount: 1,
           scheduledAt:
-            i === 1
-              ? "2026-12-31T23:00:00Z"
-              : `2026-12-20T${String(i % 24).padStart(2, "0")}:00:00Z`,
-          revision: i === 1 ? 5 : 1,
+            i <= 5
+              ? "2027-11-30T23:00:00Z"
+              : "2026-12-28T10:00:00Z",
+          revision: i <= 5 ? 5 : 0,
         };
       }
       nock(API_BASE_URL)
         .get("/v1/WorkspacePosts/ws_northstar")
+        .times(2)
         .reply(200, { posts: manyScheduled });
+
+      const scheduledSample = await appTester(
+        App.triggers.post_status_changed.operation.perform,
+        {
+          authData: AUTH_DATA,
+          inputData: { status: "scheduled" },
+          meta: { isLoadingSample: true },
+        }
+      );
+      expect(scheduledSample.map((p: { id: string }) => p.id)).toStrictEqual([
+        "post_130:scheduled:0",
+        "post_129:scheduled:0",
+        "post_128:scheduled:0",
+      ]);
 
       const scheduledAll = await appTester(
         App.triggers.post_status_changed.operation.perform,
@@ -429,7 +453,8 @@ describe("visible polling triggers", () => {
         }
       );
       expect(scheduledAll).toHaveLength(130);
-      expect(scheduledAll[0].id).toBe("post_001:scheduled:5");
+      expect(scheduledAll[0].id).toBe("post_130:scheduled:0");
+      expect(scheduledAll[129].id).toBe("post_001:scheduled:5");
 
       nock(API_BASE_URL).get("/v1/WorkspacePosts/ws_northstar").reply(200, null);
       const empty = await appTester(

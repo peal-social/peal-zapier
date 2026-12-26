@@ -90,50 +90,28 @@ const perform = (async (z, bundle) => {
     })
     .reverse();
 
-  const compareTimestampDesc = (
-    tsA: number | null,
-    tsB: number | null
-  ): number => {
-    if (tsA !== null && tsB !== null && tsA !== tsB) {
-      return tsB - tsA;
-    }
-    if (tsA !== null && tsB === null) {
-      return -1;
-    }
-    if (tsA === null && tsB !== null) {
-      return 1;
-    }
-    return 0;
-  };
-
-  const compareRevisionDesc = (
-    revA: number | undefined,
-    revB: number | undefined
-  ): number => (revB ?? 0) - (revA ?? 0);
-
-  const ordered = [...matched].sort(([, a], [, b]) => {
-    if (statusFilter === "published" || statusFilter === "partialFailure") {
-      const byPublishedAt = compareTimestampDesc(
-        parseTimestampMs(a.publishedAt),
-        parseTimestampMs(b.publishedAt)
-      );
-      if (byPublishedAt !== 0) {
-        return byPublishedAt;
-      }
-      return compareRevisionDesc(a.revision, b.revision);
-    }
-    if (statusFilter === "scheduled") {
-      const byScheduledAt = compareTimestampDesc(
-        parseTimestampMs(a.scheduledAt),
-        parseTimestampMs(b.scheduledAt)
-      );
-      if (byScheduledAt !== 0) {
-        return byScheduledAt;
-      }
-      return compareRevisionDesc(a.revision, b.revision);
-    }
-    return compareRevisionDesc(a.revision, b.revision);
-  });
+  // Reserve timestamp sorting strictly for published / partialFailure (falling back
+  // cleanly to reverse insertion order on ties or missing timestamps). Keep strict
+  // reverse insertion order for scheduled, inReview, approved, failed, unconfirmed,
+  // and cancelled so brand-new revision-0 or near-term scheduled posts are never
+  // buried behind older edited or far-future posts.
+  const ordered =
+    statusFilter === "published" || statusFilter === "partialFailure"
+      ? [...matched].sort(([, a], [, b]) => {
+          const tsA = parseTimestampMs(a.publishedAt);
+          const tsB = parseTimestampMs(b.publishedAt);
+          if (tsA !== null && tsB !== null && tsA !== tsB) {
+            return tsB - tsA;
+          }
+          if (tsA !== null && tsB === null) {
+            return -1;
+          }
+          if (tsA === null && tsB !== null) {
+            return 1;
+          }
+          return 0;
+        })
+      : matched;
 
   return ordered
     .slice(0, limit)
